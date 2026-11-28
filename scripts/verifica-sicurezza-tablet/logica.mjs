@@ -122,6 +122,87 @@ export function confrontaRigheRose(ricevuti, ammessi) {
   return { ok: estranei.length === 0, righe: ricevuti.length, estranei };
 }
 
+// Risultati dei set e backup del referto (story 4.11).
+
+/**
+ * Corpo delle PUT di verifica: non valido per costruzione, quindi la rotta non
+ * scrive nulla neanche se l'autorizzazione passasse (risponde VALIDATION).
+ */
+export const CORPO_NON_VALIDO = Object.freeze({});
+
+/**
+ * Le epoche diverse dalla corrente da provare: la precedente (se >= 1: 0
+ * sarebbe rifiutata con VALIDATION prima del controllo di assegnazione) e la
+ * successiva. Servono entrambe: una rotta potrebbe rifiutare solo un verso.
+ * @param {number} epoca
+ * @returns {{ quale: "precedente" | "successiva", epoca: number }[]}
+ */
+export function epocheDiverse(epoca) {
+  /** @type {{ quale: "precedente" | "successiva", epoca: number }[]} */
+  const diverse = [{ quale: "successiva", epoca: epoca + 1 }];
+  if (epoca > 1) diverse.unshift({ quale: "precedente", epoca: epoca - 1 });
+  return diverse;
+}
+
+/**
+ * PUT con corpo non valido sulla propria gara con l'epoca corrente: solo 400
+ * VALIDATION e' ok (l'autorizzazione e' passata e nulla si scrive).
+ * @param {{ status: number, corpo: unknown }} risposta
+ * @returns {"ok" | "fallita"}
+ */
+export function classificaPutPropria({ status, corpo }) {
+  return status === 400 && codiceApi(corpo) === "VALIDATION" ? "ok" : "fallita";
+}
+
+/**
+ * GET del backup della propria gara: 200 con `backup` nullo o con i campi del
+ * contratto. Si controlla solo la forma, con il lettore del contratto.
+ * @param {{ status: number, corpo: unknown }} risposta
+ * @param {(corpo: unknown) => unknown} leggi `leggiRispostaLeggiBackup` del contratto
+ * @returns {"ok" | "fallita"}
+ */
+export function classificaBackupProprio({ status, corpo }, leggi) {
+  return status === 200 && leggi(corpo) !== undefined ? "ok" : "fallita";
+}
+
+/**
+ * Chiamata con la sola chiave pubblica al posto del token del tablet: solo 401.
+ * @param {{ status: number }} risposta
+ * @returns {"ok" | "fallita"}
+ */
+export function classificaSenzaToken({ status }) {
+  return status === 401 ? "ok" : "fallita";
+}
+
+/**
+ * Lettura PostgREST di una tabella che deve essere negata ai ruoli client:
+ * solo 401/403 o il codice 42501. Un 2xx, anche con `[]`, e' un fallimento
+ * (non basta che RLS filtri), come ogni risposta inattesa (anche 404).
+ * @param {{ status: number, corpo: unknown }} lettura
+ * @returns {"ok" | "fallita"}
+ */
+export function classificaLetturaNegata({ status, corpo }) {
+  return classificaScrittura({ canale: "postgrest", status, corpo });
+}
+
+/**
+ * Protezione di una tabella letta dal catalogo del database (AD-17): RLS
+ * attiva, nessuna policy, nessun privilegio rimasto ai ruoli client.
+ * `undefined` = tabella assente.
+ * @param {{ rls: boolean, policy: number, privilegi: readonly string[] } | undefined} stato
+ * @returns {{ esito: "ok" | "fallita", dettaglio: string }}
+ */
+export function classificaProtezioneTabella(stato) {
+  if (!stato) return { esito: "fallita", dettaglio: "tabella assente nel database" };
+  const problemi = [];
+  if (stato.rls !== true) problemi.push("RLS non attiva");
+  if (stato.policy !== 0) problemi.push(`policy presenti: ${stato.policy}`);
+  if (stato.privilegi.length > 0) problemi.push(`privilegi rimasti: ${stato.privilegi.join(", ")}`);
+  return problemi.length === 0
+    ? { esito: "ok", dettaglio: "RLS attiva, nessuna policy, nessun privilegio client" }
+    : { esito: "fallita", dettaglio: problemi.join("; ") };
+}
+
 /**
  * @typedef {{ voce: string, chi: string, esito: EsitoLettura | "ok" | "fallita", dettaglio?: string }} Controllo
  */
