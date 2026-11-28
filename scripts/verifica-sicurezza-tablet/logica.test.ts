@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  leggiRichiestaBackup,
+  leggiRichiestaRisultatoSet,
+  leggiRispostaLeggiBackup,
+} from "../../lib/api-tablet/contratto";
+import {
+  CORPO_NON_VALIDO,
+  classificaBackupProprio,
   classificaBucket,
   classificaLettura,
+  classificaLetturaNegata,
+  classificaProtezioneTabella,
+  classificaPutPropria,
+  classificaSenzaToken,
+  epocheDiverse,
   citaIdentificatore,
   classificaRotta,
   classificaScrittura,
@@ -198,5 +210,98 @@ describe("confrontaRigheRose", () => {
   });
   it("nessuna squadra ammessa: ogni riga e' estranea", () => {
     expect(confrontaRigheRose(["a"], []).ok).toBe(false);
+  });
+});
+
+// Story 4.11: risultati dei set e backup del referto, una prova per riga della
+// matrice del piano.
+describe("risultati dei set e backup", () => {
+  const riassegnata = { error: { code: "RIASSEGNATA" } };
+  const validazione = { error: { code: "VALIDATION" } };
+  const salvato = {
+    registroId: "3f2b8c1e-9a4d-4e6f-8b2a-1c5d7e9f0a3b",
+    epoca: 1,
+    ultimoSeq: 4,
+    hash: "a".repeat(64),
+    blob: "x",
+  };
+
+  it("il corpo delle PUT di verifica e' rifiutato dal contratto (nulla si scrive)", () => {
+    expect(leggiRichiestaRisultatoSet(CORPO_NON_VALIDO)).toBeUndefined();
+    expect(leggiRichiestaBackup(CORPO_NON_VALIDO)).toBeUndefined();
+  });
+
+  it("gara altrui: 409 RIASSEGNATA ok", () => {
+    expect(classificaRotta({ status: 409, corpo: riassegnata, attesa: "rifiutata" })).toBe("ok");
+  });
+
+  it("accesso aperto: 400 VALIDATION o 2xx su gara altrui fallita", () => {
+    expect(classificaRotta({ status: 400, corpo: validazione, attesa: "rifiutata" })).toBe("fallita");
+    expect(classificaRotta({ status: 200, corpo: { backup: null }, attesa: "rifiutata" })).toBe("fallita");
+  });
+
+  it("epoche diverse: precedente e successiva, mai 0; un 400 o un 200 che le accettano falliscono", () => {
+    expect(epocheDiverse(1)).toEqual([{ quale: "successiva", epoca: 2 }]);
+    expect(epocheDiverse(3)).toEqual([
+      { quale: "precedente", epoca: 2 },
+      { quale: "successiva", epoca: 4 },
+    ]);
+    expect(classificaRotta({ status: 400, corpo: validazione, attesa: "rifiutata" })).toBe("fallita");
+    expect(classificaRotta({ status: 200, corpo: { backup: salvato }, attesa: "rifiutata" })).toBe("fallita");
+  });
+
+  it("gara propria, PUT: solo 400 VALIDATION ok", () => {
+    expect(classificaPutPropria({ status: 400, corpo: validazione })).toBe("ok");
+    expect(classificaPutPropria({ status: 400, corpo: {} })).toBe("fallita");
+    expect(classificaPutPropria({ status: 200, corpo: {} })).toBe("fallita");
+    expect(classificaPutPropria({ status: 409, corpo: riassegnata })).toBe("fallita");
+  });
+
+  it("gara propria, GET: 200 con backup nullo o con i campi del contratto", () => {
+    const esito = (status: number, corpo: unknown) =>
+      classificaBackupProprio({ status, corpo }, leggiRispostaLeggiBackup);
+    expect(esito(200, { backup: null })).toBe("ok");
+    expect(esito(200, { backup: salvato })).toBe("ok");
+    expect(esito(200, {})).toBe("fallita");
+    expect(esito(200, { backup: { ...salvato, blob: undefined } })).toBe("fallita");
+    expect(esito(200, "<html>")).toBe("fallita");
+    expect(esito(409, riassegnata)).toBe("fallita");
+  });
+
+  it("senza token tablet: 401 ok, altro fallita", () => {
+    expect(classificaSenzaToken({ status: 401 })).toBe("ok");
+    for (const status of [200, 400, 403, 409, 500]) expect(classificaSenzaToken({ status })).toBe("fallita");
+  });
+
+  it("tabella leggibile: 200 con [] o righe fallita; solo il rifiuto e' ok", () => {
+    expect(classificaLetturaNegata({ status: 200, corpo: [] })).toBe("fallita");
+    expect(classificaLetturaNegata({ status: 200, corpo: [{ id: "x" }] })).toBe("fallita");
+    expect(classificaLetturaNegata({ status: 404, corpo: {} })).toBe("fallita");
+    expect(classificaLetturaNegata({ status: 500, corpo: {} })).toBe("fallita");
+    expect(classificaLetturaNegata({ status: 401, corpo: { code: "42501" } })).toBe("ok");
+    expect(classificaLetturaNegata({ status: 403, corpo: { code: "42501" } })).toBe("ok");
+  });
+
+  it("protezione nel database: RLS, nessuna policy, nessun privilegio", () => {
+    const sana = { rls: true, policy: 0, privilegi: [] };
+    expect(classificaProtezioneTabella(sana).esito).toBe("ok");
+    expect(classificaProtezioneTabella({ ...sana, rls: false }).esito).toBe("fallita");
+    expect(classificaProtezioneTabella({ ...sana, policy: 1 }).esito).toBe("fallita");
+    expect(classificaProtezioneTabella(undefined).esito).toBe("fallita");
+  });
+
+  it("privilegio rimasto: anon con SELECT fallita, e il dettaglio lo dice", () => {
+    expect(classificaProtezioneTabella({ rls: true, policy: 0, privilegi: ["anon SELECT"] })).toEqual({
+      esito: "fallita",
+      dettaglio: "privilegi rimasti: anon SELECT",
+    });
+  });
+
+  it("nessuna gara assegnata: non verificabile, ne' superato ne' fallimento", () => {
+    const controlli = [{ voce: "api PUT backup: gara assegnata", chi: "t", esito: "non-verificabile" as const }];
+    expect(codiceUscita(controlli)).toBe(0);
+    const testo = riepilogo(controlli);
+    expect(testo).toContain("NON VERIFICABILI");
+    expect(testo).not.toContain("CONTROLLI SUPERATI");
   });
 });

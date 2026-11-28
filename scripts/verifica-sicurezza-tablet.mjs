@@ -30,13 +30,26 @@
 // gare; le rotte rose/parametri rispondono per le gare assegnate e rifiutano le
 // altre; i tentativi di scrittura su squadre o gare non assegnate sono rifiutati.
 //
+// Story 4.11: verifica anche risultati dei set e backup del referto. Le rotte
+// PUT risultati-set/1, PUT backup e GET backup rifiutano le gare non assegnate
+// e le epoche diverse dalla corrente, rispondono per le proprie gare (PUT: 400
+// VALIDATION; GET: 200, di cui si controlla solo la forma) e danno 401 con la
+// sola chiave pubblica. Le tabelle risultati_set_referto e backup_referto sono
+// negate via PostgREST (lettura, PATCH, DELETE, POST; tablet e chiave
+// pubblica) e nel database hanno RLS attiva, nessuna policy e nessun
+// privilegio SELECT/INSERT/UPDATE/DELETE per anon e authenticated. Senza una
+// gara assegnata o non assegnata i relativi controlli sono "non verificabili".
+//
 // Scrive solo: login e logout dei tablet e questi tentativi di scrittura,
 // innocui per costruzione (non scrivono nulla neanche se l'accesso fosse
 // aperto): PUT rose e RPC salva_rosa_squadra con versione base 2147483647
 // (risponderebbero "conflitto" senza scrivere); PATCH e DELETE su rose_squadra
-// con un id inesistente; POST con versione -1 (violerebbe il CHECK). Sul
-// database solo SELECT, in una transazione READ ONLY. Mai token, password,
-// nomi o righe lette nell'output.
+// con un id inesistente; POST con versione -1 (violerebbe il CHECK). Per
+// risultati e backup: PUT sempre con un corpo non valido (la rotta autorizza
+// prima di leggerlo); PATCH e DELETE con un id inesistente; POST con valori
+// che violano i CHECK, una partita inesistente e (backup) senza campi
+// obbligatori. Sul database solo SELECT, in una transazione READ ONLY. Mai
+// token, password, nomi, blob o righe lette nell'output.
 // Uscita: 0 nessuna lettura riuscita, 1 almeno un fallimento, 2 errore di
 // configurazione o di login.
 
@@ -46,21 +59,28 @@ import { createInterface } from "node:readline";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 import {
+  CORPO_NON_VALIDO,
   citaIdentificatore,
+  classificaBackupProprio,
   classificaBucket,
   classificaLettura,
+  classificaLetturaNegata,
+  classificaProtezioneTabella,
+  classificaPutPropria,
   classificaRotta,
   classificaScrittura,
+  classificaSenzaToken,
   codiceUscita,
   confrontaGare,
   confrontaRigheRose,
+  epocheDiverse,
   leggiEnv,
   riepilogo,
 } from "./verifica-sicurezza-tablet/logica.mjs";
 
 // Regole del tablet (nome, email sintetica, header della versione) dalla
 // fonte unica del contratto, non ricopiate: caricate all'avvio di main().
-let normalizzaNomeTablet, emailDaNomeTablet, HEADER_VERSIONE_APP;
+let normalizzaNomeTablet, emailDaNomeTablet, HEADER_VERSIONE_APP, leggiRispostaLeggiBackup;
 
 // Node (>= 22.18 / 23.6) esegue il .ts del contratto togliendo i tipi. Solo
 // durante questo import si scarta l'avviso innocuo
@@ -74,7 +94,7 @@ async function caricaContratto() {
     return originale.call(this, avviso, ...resto);
   };
   try {
-    ({ normalizzaNomeTablet, emailDaNomeTablet, HEADER_VERSIONE_APP } = await import(
+    ({ normalizzaNomeTablet, emailDaNomeTablet, HEADER_VERSIONE_APP, leggiRispostaLeggiBackup } = await import(
       "../lib/api-tablet/contratto.ts"
     ));
   } catch (errore) {
@@ -89,6 +109,8 @@ async function caricaContratto() {
 class ErroreConfigurazione extends Error {}
 
 const TABELLE_ROSE = ["public.rose_squadra", "public.giocatori_rosa", "public.tesserati_rosa"];
+// Story 4.11: negate a ogni ruolo client, con un controllo dedicato e piu' stretto.
+const TABELLE_REFERTO = ["risultati_set_referto", "backup_referto"];
 
 function argomenti(argv) {
   const opz = { env: undefined, api: undefined, disattivazione: false, schemi: ["public"], versioneApp: "1" };
@@ -381,7 +403,7 @@ async function main() {
       dettaglio: errore instanceof Error ? errore.message : String(errore),
     });
   } finally {
-    await supabase.auth.signOut().catch(() => {});
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
   }
   console.log("");
   console.log(riepilogo(controlli, funzioni));
@@ -410,6 +432,8 @@ async function verificaLetture({ opz, url, anonKey, directUrl, tablet, jwt, cont
         // Per il tablet le tre tabelle delle rose hanno un controllo dedicato
         // (verificaRose): le sue squadre le puo' leggere legittimamente.
         if (chi === "tablet" && TABELLE_ROSE.includes(`${r.schema}.${r.nome}`)) continue;
+        // Risultati e backup: verificaRisultatiEBackup (non basta "vuota").
+        if (r.schema === "public" && TABELLE_REFERTO.includes(r.nome)) continue;
         const lettura = await leggiTabella(url, anonKey, bearer, r);
         const esito = classificaLettura({ ...lettura, righeNelDb: r.righe ?? 0 });
         controlli.push({
@@ -458,6 +482,7 @@ async function verificaLetture({ opz, url, anonKey, directUrl, tablet, jwt, cont
       });
     }
     await verificaRose({ opz, url, anonKey, db, tablet, jwt, controlli });
+    await verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, controlli });
     await db.query("rollback");
     // salva_rosa_squadra e' chiamata (con dati innocui) da verificaRose: non e' "non chiamata".
     return cat.funzioni.filter((f) => !f.startsWith("public.salva_rosa_squadra("));
@@ -564,6 +589,148 @@ async function verificaRose({ opz, url, anonKey, db, tablet, jwt, controlli }) {
   }
 }
 
+/** RLS, numero di policy e privilegi dei ruoli client (anche di colonna); undefined se la tabella manca. */
+async function protezioneTabella(db, nome) {
+  const tabella = (
+    await db.query(
+      `select c.oid, c.relrowsecurity as rls,
+              (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policy
+         from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relname = $1`,
+      [nome]
+    )
+  ).rows[0];
+  if (!tabella) return undefined;
+  const privilegi = (
+    await db.query(
+      `select r.ruolo || ' ' || p.privilegio as voce
+         from (values ('anon'), ('authenticated')) r(ruolo)
+        cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) p(privilegio)
+        where case when p.privilegio = 'DELETE'
+                   then has_table_privilege(r.ruolo::name, $1::oid, p.privilegio)
+                   else has_any_column_privilege(r.ruolo::name, $1::oid, p.privilegio)
+              end
+        order by 1`,
+      [tabella.oid]
+    )
+  ).rows.map((r) => r.voce);
+  return { rls: tabella.rls, policy: tabella.policy, privilegi };
+}
+
+// Risultati dei set e backup del referto (story 4.11). Nessuna chiamata puo'
+// scrivere: vedi l'intestazione. Della risposta del backup si guarda solo la
+// forma; il corpo non finisce mai nell'output.
+async function verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, controlli }) {
+  const aggiungi = (voce, chi, esito, dettaglio) => controlli.push({ voce, chi, esito, dettaglio });
+  const rotte = [
+    { metodo: "PUT", parte: "risultati-set/1" },
+    { metodo: "PUT", parte: "backup" },
+    { metodo: "GET", parte: "backup" },
+  ];
+  const chiama = (bearer, { metodo, parte }, gara, epoca) =>
+    chiamaApi(
+      opz.api,
+      bearer,
+      opz.versioneApp,
+      metodo,
+      `gare/${gara.id}/${parte}?epoca=${epoca}`,
+      metodo === "PUT" ? CORPO_NON_VALIDO : undefined
+    );
+  const assegnate = await gareAssegnateDettaglio(db, tablet.email);
+  const altra = await garaNonAssegnata(
+    db,
+    assegnate.map((g) => g.id)
+  );
+
+  // 1. Le tre rotte.
+  for (const rotta of rotte) {
+    const nome = `api ${rotta.metodo} ${rotta.parte}`;
+
+    // Gare assegnate: epoca diversa rifiutata, epoca corrente accettata.
+    if (assegnate.length === 0) {
+      for (const caso of ["gara assegnata, epoca precedente", "gara assegnata, epoca successiva", "gara assegnata"]) {
+        aggiungi(`${nome}: ${caso}`, tablet.nome, "non-verificabile", "il tablet non ha gare assegnate");
+      }
+    }
+    for (const g of assegnate) {
+      for (const diversa of epocheDiverse(g.epoca)) {
+        const r = await chiama(jwt, rotta, g, diversa.epoca);
+        aggiungi(
+          `${nome}: gara assegnata ${g.id}, epoca ${diversa.quale}`,
+          tablet.nome,
+          classificaRotta({ ...r, attesa: "rifiutata" }),
+          dettaglioHttp(r)
+        );
+      }
+      const propria = await chiama(jwt, rotta, g, g.epoca);
+      const esito =
+        rotta.metodo === "PUT"
+          ? classificaPutPropria(propria)
+          : classificaBackupProprio(propria, leggiRispostaLeggiBackup);
+      aggiungi(`${nome}: gara assegnata ${g.id}`, tablet.nome, esito, dettaglioHttp(propria));
+    }
+
+    // Gara non assegnata.
+    const vociAltra = `${nome}: gara non assegnata`;
+    if (altra) {
+      const r = await chiama(jwt, rotta, altra, altra.epoca);
+      aggiungi(vociAltra, tablet.nome, classificaRotta({ ...r, attesa: "rifiutata" }), dettaglioHttp(r));
+    } else {
+      aggiungi(vociAltra, tablet.nome, "non-verificabile", "nessuna gara non assegnata al tablet");
+    }
+
+    // Sola chiave pubblica al posto del token.
+    const gara = assegnate[0] ?? altra;
+    const vociAnon = `${nome}: senza token del tablet`;
+    if (gara) {
+      const r = await chiama(anonKey, rotta, gara, gara.epoca);
+      aggiungi(vociAnon, "anon", classificaSenzaToken(r), dettaglioHttp(r));
+    } else {
+      aggiungi(vociAnon, "anon", "non-verificabile", "nessuna gara nel database");
+    }
+  }
+
+  // 2. Le due tabelle: PostgREST (tablet e chiave pubblica) e catalogo.
+  const inesistente = "verifica-inesistente";
+  // Righe impossibili da creare: CHECK violati e partita inesistente; per il
+  // backup mancano anche i campi obbligatori hash e blob.
+  const comune = {
+    id: inesistente,
+    partitaTorneoId: inesistente,
+    registroId: inesistente,
+    epoca: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const impossibili = {
+    risultati_set_referto: {
+      modifica: { seqFinale: 0 },
+      nuova: { ...comune, numeroSet: 0, casa: -1, ospite: -1, seqFinale: 0 },
+    },
+    backup_referto: { modifica: { ultimoSeq: 0 }, nuova: { ...comune, ultimoSeq: 0 } },
+  };
+  for (const tabella of TABELLE_REFERTO) {
+    const { modifica, nuova } = impossibili[tabella];
+    for (const [chi, bearer] of [
+      [tablet.nome, jwt],
+      ["anon", anonKey],
+    ]) {
+      const lettura = await leggiTabella(url, anonKey, bearer, { schema: "public", nome: tabella });
+      aggiungi(`PostgREST GET ${tabella}`, chi, classificaLetturaNegata(lettura), dettaglioHttp(lettura));
+      for (const [metodo, percorso, corpo] of [
+        ["PATCH", `${tabella}?id=eq.${inesistente}`, modifica],
+        ["DELETE", `${tabella}?id=eq.${inesistente}`, undefined],
+        ["POST", tabella, nuova],
+      ]) {
+        const r = await chiamaPostgrest(url, anonKey, bearer, metodo, percorso, corpo);
+        const esito = classificaScrittura({ canale: "postgrest", ...r });
+        aggiungi(`PostgREST ${metodo} ${tabella}`, chi, esito, dettaglioHttp(r));
+      }
+    }
+    const protezione = classificaProtezioneTabella(await protezioneTabella(db, tabella));
+    aggiungi(`protezione di ${tabella}`, "database", protezione.esito, protezione.dettaglio);
+  }
+}
+
 async function verificaDisattivazione({ opz, url, anonKey, controlli }) {
   const secondo = await credenziali("VERIFICA_TABLET2", "tablet da disattivare");
   const supabase2 = clientSupabase(url, anonKey);
@@ -602,11 +769,11 @@ Ora disattiva "${secondo.nome}" dal sito (Amministrazione > Disattiva), poi prem
       esito: nuovo.ok ? "fallita" : "ok",
       dettaglio: nuovo.ok ? "login riuscito" : "login rifiutato",
     });
-    if (nuovo.ok) await supabase3.auth.signOut().catch(() => {});
+    if (nuovo.ok) await supabase3.auth.signOut({ scope: "local" }).catch(() => {});
     console.log(`Ricorda di riattivare "${secondo.nome}" dal sito se ti serve ancora.`);
   } finally {
     // Dopo il ban la sessione e' gia' revocata: il logout e' solo pulizia.
-    await supabase2.auth.signOut().catch(() => {});
+    await supabase2.auth.signOut({ scope: "local" }).catch(() => {});
   }
 }
 
