@@ -1,5 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
+// @ts-expect-error @types/node 20 non ha i tipi di node:sqlite (a runtime c'e': Node 22.13+).
+import { DatabaseSync } from "node:sqlite";
 
 vi.mock("server-only", () => ({}));
 
@@ -33,7 +35,9 @@ describe("salvaRisultatoSet", () => {
     expect(valori).toEqual(["p-1", 1, 25, 20, 50, RICHIESTA.registroId, 2]);
     const sql = stringhe.join("?");
     expect(sql).toContain("ON CONFLICT");
-    expect(sql).toContain('EXCLUDED."seqFinale" > "risultati_set_referto"."seqFinale"');
+    expect(sql).toContain('"risultati_set_referto"."epoca" < EXCLUDED."epoca"');
+    expect(sql).toContain('"risultati_set_referto"."epoca" = EXCLUDED."epoca"');
+    expect(sql).toContain('"risultati_set_referto"."seqFinale" < EXCLUDED."seqFinale"');
   });
 
   it("con un invio vecchio legge e restituisce la riga salvata", async () => {
@@ -53,6 +57,45 @@ describe("salvaRisultatoSet", () => {
   it("lancia se la riga non esiste nemmeno dopo l'upsert", async () => {
     queryRawMock.mockResolvedValue([]);
     await expect(salvaRisultatoSet("p-1", 2, 1, RICHIESTA)).rejects.toThrow();
+  });
+});
+
+// La regola dell'upsert eseguita davvero: l'SQL di salvaRisultatoSet su SQLite
+// in memoria (stessa forma ON CONFLICT ... WHERE ... RETURNING di Postgres, a
+// parte le due funzioni sostituite qui sotto). Nessun database vero.
+describe("salvaRisultatoSet: regola per epoca e seqFinale", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE "risultati_set_referto" (
+      "id" TEXT, "partitaTorneoId" TEXT, "numeroSet" INTEGER, "casa" INTEGER, "ospite" INTEGER,
+      "seqFinale" INTEGER, "registroId" TEXT, "epoca" INTEGER, "createdAt" TEXT, "updatedAt" TEXT,
+      UNIQUE ("partitaTorneoId", "numeroSet"))`);
+    queryRawMock.mockImplementation(async (stringhe: readonly string[], ...valori: (string | number)[]) => {
+      const sql = stringhe
+        .join("?")
+        .replace("gen_random_uuid()::text", "hex(randomblob(16))")
+        .replaceAll("now()", "CURRENT_TIMESTAMP");
+      return db.prepare(sql).all(...valori);
+    });
+  });
+
+  const salva = (epoca: number, casa: number, seqFinale: number) =>
+    salvaRisultatoSet("p-1", epoca, 1, { ...RICHIESTA, casa, seqFinale });
+
+  it.each([
+    ["epoca nuova, seqFinale minore: si aggiorna", 3, 10, true],
+    ["epoca nuova, seqFinale uguale: si aggiorna", 3, 50, true],
+    ["epoca nuova, seqFinale maggiore: si aggiorna", 3, 90, true],
+    ["stessa epoca, seqFinale maggiore: si aggiorna", 2, 90, true],
+    ["stessa epoca, seqFinale uguale: invariata", 2, 50, false],
+    ["stessa epoca, seqFinale minore: invariata", 2, 10, false],
+    ["epoca vecchia, seqFinale maggiore: invariata", 1, 90, false],
+    ["epoca vecchia, seqFinale minore: invariata", 1, 10, false],
+  ])("%s", async (_caso, epoca, seqFinale, scritta) => {
+    await salva(2, 25, 50);
+    const salvato = await salva(epoca, 27, seqFinale);
+    expect(salvato).toMatchObject(scritta ? { casa: 27, seqFinale } : { casa: 25, seqFinale: 50 });
   });
 });
 

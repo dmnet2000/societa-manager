@@ -20,9 +20,11 @@ type RigaRisultato = {
   seqFinale: number;
 };
 
-// Upsert monotono: la riga si aggiorna solo se il nuovo seqFinale e' maggiore
-// di quello salvato (una ripetizione o un invio vecchio non cambiano nulla),
-// in una sola istruzione atomica. Se la WHERE esclude l'aggiornamento
+// Upsert monotono: la riga si aggiorna se l'epoca in arrivo e' maggiore di
+// quella salvata (gara riassegnata: il nuovo tablet vince anche con un
+// seqFinale minore, story 4.10), oppure se l'epoca e' la stessa e il seqFinale
+// e' maggiore. Un'epoca minore non scrive mai; una ripetizione o un invio
+// vecchio non cambiano nulla. Tutto in una sola istruzione atomica. Se la WHERE esclude l'aggiornamento
 // RETURNING non restituisce righe e si legge quella salvata. Restituisce
 // sempre la riga salvata sul server.
 export async function salvaRisultatoSet(
@@ -44,7 +46,9 @@ export async function salvaRisultatoSet(
       "registroId" = EXCLUDED."registroId",
       "epoca" = EXCLUDED."epoca",
       "updatedAt" = now()
-    WHERE EXCLUDED."seqFinale" > "risultati_set_referto"."seqFinale"
+    WHERE "risultati_set_referto"."epoca" < EXCLUDED."epoca"
+      OR ("risultati_set_referto"."epoca" = EXCLUDED."epoca"
+        AND "risultati_set_referto"."seqFinale" < EXCLUDED."seqFinale")
     RETURNING "numeroSet", "casa", "ospite", "seqFinale"`;
   let riga = scritte[0];
   if (riga === undefined) {
