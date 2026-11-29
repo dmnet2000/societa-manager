@@ -2,9 +2,7 @@ import {
   leggiRichiestaBackup,
   type RispostaLeggiBackup,
 } from "@/lib/api-tablet/contratto";
-import { verificaVersioneApp } from "@/lib/api-tablet/versione-app";
-import { autorizzaGaraTablet } from "@/lib/api-tablet/gare-tablet";
-import { leggiEpocaRichiesta } from "@/lib/api-tablet/epoca-richiesta";
+import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richiesta-gara";
 import {
   erroreInternoTablet,
   rispostaErroreTablet,
@@ -16,24 +14,14 @@ import { leggiBackup, salvaBackup } from "@/lib/referto-in-corso";
 // registro degli eventi (AD-7, AD-11, AD-15). Il blob non si interpreta e non
 // si scrive mai nei log (contiene nomi).
 export async function PUT(request: Request, { params }: { params: Promise<{ garaId: string }> }) {
-  const versione = verificaVersioneApp(request);
-  if (!versione.ok) return versione.risposta;
+  const preambolo = await autorizzaRichiestaGara(request, params);
+  if (!preambolo.ok) return preambolo.risposta;
+  const { garaId } = preambolo.params;
+  const { epoca } = preambolo;
 
-  const { garaId } = await params;
-  const esitoEpoca = leggiEpocaRichiesta(request);
-  if (!esitoEpoca.ok) return esitoEpoca.risposta;
-  const { epoca } = esitoEpoca;
-
-  const autorizzazione = await autorizzaGaraTablet(request, garaId, epoca);
-  if (!autorizzazione.ok) return autorizzazione.risposta;
-
-  let json: unknown;
-  try {
-    json = await request.json();
-  } catch {
-    return rispostaErroreTablet("VALIDATION", "Corpo della richiesta non valido.", 400);
-  }
-  const richiesta = leggiRichiestaBackup(json);
+  const corpoJson = await leggiCorpoJson(request);
+  if (!corpoJson.ok) return corpoJson.risposta;
+  const richiesta = leggiRichiestaBackup(corpoJson.json);
   if (richiesta === undefined) {
     return rispostaErroreTablet("VALIDATION", "Dati del backup non validi.", 400);
   }
@@ -60,16 +48,9 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
 // GET /api/tablet/v1/gare/{garaId}/backup?epoca=N: il backup salvato della
 // gara, o { backup: null } se non c'e' (serve alla ripresa, story 4.10).
 export async function GET(request: Request, { params }: { params: Promise<{ garaId: string }> }) {
-  const versione = verificaVersioneApp(request);
-  if (!versione.ok) return versione.risposta;
-
-  const { garaId } = await params;
-  const esitoEpoca = leggiEpocaRichiesta(request);
-  if (!esitoEpoca.ok) return esitoEpoca.risposta;
-  const { epoca } = esitoEpoca;
-
-  const autorizzazione = await autorizzaGaraTablet(request, garaId, epoca);
-  if (!autorizzazione.ok) return autorizzazione.risposta;
+  const preambolo = await autorizzaRichiestaGara(request, params);
+  if (!preambolo.ok) return preambolo.risposta;
+  const { garaId } = preambolo.params;
 
   try {
     const backup = await leggiBackup(garaId);

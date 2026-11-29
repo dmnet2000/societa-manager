@@ -2,9 +2,7 @@ import {
   leggiRichiestaRisultatoSet,
   type RispostaRisultatoSet,
 } from "@/lib/api-tablet/contratto";
-import { verificaVersioneApp } from "@/lib/api-tablet/versione-app";
-import { autorizzaGaraTablet } from "@/lib/api-tablet/gare-tablet";
-import { leggiEpocaRichiesta } from "@/lib/api-tablet/epoca-richiesta";
+import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richiesta-gara";
 import {
   erroreInternoTablet,
   rispostaErroreTablet,
@@ -19,29 +17,19 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ garaId: string; numeroSet: string }> }
 ) {
-  const versione = verificaVersioneApp(request);
-  if (!versione.ok) return versione.risposta;
-
-  const { garaId, numeroSet: numeroSetTesto } = await params;
-  const esitoEpoca = leggiEpocaRichiesta(request);
-  if (!esitoEpoca.ok) return esitoEpoca.risposta;
-  const { epoca } = esitoEpoca;
-
-  const autorizzazione = await autorizzaGaraTablet(request, garaId, epoca);
-  if (!autorizzazione.ok) return autorizzazione.risposta;
+  const preambolo = await autorizzaRichiestaGara(request, params);
+  if (!preambolo.ok) return preambolo.risposta;
+  const { garaId, numeroSet: numeroSetTesto } = preambolo.params;
+  const { epoca } = preambolo;
 
   const numeroSet = /^[1-5]$/.test(numeroSetTesto) ? Number(numeroSetTesto) : undefined;
   if (numeroSet === undefined) {
     return rispostaErroreTablet("VALIDATION", "Numero del set non valido.", 400);
   }
 
-  let json: unknown;
-  try {
-    json = await request.json();
-  } catch {
-    return rispostaErroreTablet("VALIDATION", "Corpo della richiesta non valido.", 400);
-  }
-  const richiesta = leggiRichiestaRisultatoSet(json);
+  const corpoJson = await leggiCorpoJson(request);
+  if (!corpoJson.ok) return corpoJson.risposta;
+  const richiesta = leggiRichiestaRisultatoSet(corpoJson.json);
   if (richiesta === undefined) {
     return rispostaErroreTablet("VALIDATION", "Dati del risultato non validi.", 400);
   }
