@@ -209,6 +209,21 @@ Fatto il 2026-11-15 (story 2.10 dell'initiative referto-elettronico). Riferiment
 5. Variabili `TABLET_APP_VERSIONE_MINIMA` e `TABLET_APK_URL`: vedi il punto 7 di "Ambiente di prova"; in produzione non sono impostate (minimo 1).
 6. **Rilascio dell'epic 3** (story 3.12, 2026-11-21): APK di produzione compilato da `referto-tornei` `b2e5371` (copia in `C:\d\bmad-project\apk\referto-tornei-produzione-3.12.apk`). Prova dal vivo su un'Edizione passata (2026 U17) con rose dai nomi finti: rosa confermata su una gara e ritrovata precompilata su un'altra gara con la stessa squadra, rosa senza libero rifiutata, "Inizia la gara" bloccato senza segnapunti/sorteggio, "Cambi per set" cambiato dall'Admin e visto sul tablet dopo "Aggiorna" (poi rimesso a 8).
 7. **Privacy delle rose (GDPR)**: a fine torneo l'Admin preme "Cancella le rose" nella pagina dell'Edizione (funzione `cancella_rose_edizione`, solo ADMIN). Il tablet svuota la sua copia locale con "Esci" e per le gare non piu' assegnate. Usato anche per la pulizia dopo la prova del 2026-11-21.
+8. **Rilascio dell'epic 4, gara al tavolo** (story 4.13, 2026-11-29). Migrazioni dell'epic: `20261121000000_add_risultati_set_referto`, `20261126000000_add_backup_referto`. APK di produzione da `referto-tornei` `09190a4` (copia in `C:\d\bmad-project\apk\referto-tornei-produzione-4.13b.apk`), portale `3c22c31`. Prova dal vivo: gara intera sul tablet vero (25-19, 25-13) con il Wi-Fi staccato e riattaccato e un'osservazione. Sul server il backup ha 92 eventi, numerati da 1 a 92 senza buchi né doppioni, e i risultati dei due set sono allineati (`seqFinale` 50 e 92). Verifica di sicurezza con `--con-disattivazione`: 49 ok, 64 negate, 26 vuote, 1 non verificabile (`tutori_atleta`, tabella vuota), 10 "lette", sempre e solo le voci note dei bucket pubblici (Story 11.6), quindi codice di uscita 1. La verifica disattiva il tablet indicato: riattivarlo dal sito.
+   Controllo di una gara giocata (SQL Editor di Supabase, sola lettura, nessun nome nel risultato; mostra l'ultima gara sincronizzata):
+
+   ```sql
+   select b.epoca, b."ultimoSeq", b."updatedAt",
+     count(*) as eventi, min((e->>'seq')::int) as primo, max((e->>'seq')::int) as ultimo,
+     count(distinct e->>'seq') as distinti,
+     count(*) filter (where e->>'tipo' = 'OSSERVAZIONE') as osservazioni,
+     (select string_agg("numeroSet" || ') ' || casa || '-' || ospite || ' seq ' || "seqFinale", '; ' order by "numeroSet")
+        from risultati_set_referto r where r."partitaTorneoId" = b."partitaTorneoId") as risultati
+   from backup_referto b, jsonb_array_elements(b.blob::jsonb -> 'eventi') as e
+   group by b.id
+   order by b."updatedAt" desc
+   limit 1;
+   ```
 
 ## Riferimenti
 
