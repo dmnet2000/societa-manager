@@ -715,7 +715,7 @@ export async function assegnaSlotPartitaTorneo(
 // fase/tabellone, ordinati per data/ora crescenti (spec-20-9 Design Notes:
 // "nessuna logica di abbinamento intelligente", solo ordine deterministico
 // semplice) - usata sia dall'auto-assegnazione best-effort di
-// generaTabelloneAction/generaFinaliSeCompletate (app/app/(torneo)/torneo/actions.ts)
+// generaTabelloneAction e dalle finali (lib/registrazione-risultato-torneo.ts)
 // sia, potenzialmente, per segnalare la disponibilita' nel form manuale.
 // Story 20.21: where esteso con "prenotazioneCategoriaTorneoId: null" - uno
 // Slot prenotato per una riga precisa del prospetto ipotetico non fa mai
@@ -780,7 +780,7 @@ export async function rimuoviPrenotazioneSlotTorneo(id: string, edizioneTorneoId
 
 // Trova lo SlotTorneo (se esiste) gia' prenotato per una riga precisa del
 // prospetto ipotetico - usata sia da generaTabelloneAction/
-// generaFinaliSeCompletate (app/app/(torneo)/torneo/actions.ts) per
+// generaFinaliSeCompletate (lib/registrazione-risultato-torneo.ts) per
 // assegnare direttamente quello Slot PRIMA di ricadere sul best-effort
 // generico, sia da prenotaSlotIpoteticoAction per trovare (e liberare) la
 // prenotazione precedente sulla stessa riga quando viene sostituita.
