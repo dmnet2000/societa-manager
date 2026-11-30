@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 // Story 5.1 (referto elettronico): il servizio chiamato direttamente, senza
 // Server Action - esiti tipizzati ed eccezioni propagate al chiamante. Il
@@ -76,6 +76,10 @@ beforeEach(() => {
 });
 
 describe("registraRisultatoPartitaTorneo", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("writes the result and returns the edizioneTorneoId on success", async () => {
     await expect(registraRisultatoPartitaTorneo(risultato)).resolves.toEqual({
       success: true,
@@ -173,6 +177,5 @@ describe("registraRisultatoPartitaTorneo", () => {
     });
     expect(torneo.creaPartiteTorneo).toHaveBeenCalledTimes(1);
     expect(consoleErrorSpy).toHaveBeenCalledWith(errore);
-    consoleErrorSpy.mockRestore();
   });
 });

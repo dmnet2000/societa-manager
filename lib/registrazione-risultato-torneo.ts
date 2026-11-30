@@ -283,8 +283,7 @@ async function generaFinaliSeCompletate(
     // la violazione NON e' sul nuovo vincolo (edizioneTorneoId, numero) - una
     // collisione di numero non e' mai un caso di idempotenza (spec-20-11
     // Design Notes), va sempre ripropagata cosi' com'e' (throw err sotto,
-    // che risale fino al catch generico di salvaRisultatoPartitaTorneoAction (il
-    // chiamante), gia' gestito con un messaggio "Riprova" generico, invariato).
+    // che si propaga al chiamante del servizio).
     if (!erroreNumeroPartitaTorneoDuplicato(err) && (err as { code?: string }).code === "P2002") {
       const partiteDopo = await elencaPartiteTorneo(categoriaTorneoId);
       const finaliOraEsistenti = partiteDopo.some(
