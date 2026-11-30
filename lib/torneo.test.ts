@@ -127,6 +127,7 @@ const {
   aggiornaSlotTorneo,
   assegnaSlotPartitaTorneo,
   assegnaRefertistaPartitaTorneo,
+  aggiornaRisultatoRefertoPartitaTorneo,
   elencaSlotTorneoLiberi,
   prenotaSlotTorneo,
   rimuoviPrenotazioneSlotTorneo,
@@ -1384,5 +1385,29 @@ describe("trovaSlotPrenotato", () => {
       },
     });
     expect(result).toBeNull();
+  });
+});
+
+describe("aggiornaRisultatoRefertoPartitaTorneo (story 5.2)", () => {
+  it("scrive parziali, refertista e marcatore in una sola updateMany, mai sopra il marcatore di un altro registro", async () => {
+    partitaUpdateManyMock.mockReset();
+    partitaUpdateManyMock.mockResolvedValue({ count: 1 });
+    const dati = { set1Casa: 25, set1Ospite: 20, set2Casa: 25, set2Ospite: 18, set3Casa: null, set3Ospite: null };
+
+    await aggiornaRisultatoRefertoPartitaTorneo("partita-1", "categoria-1", dati, {
+      registroId: "reg-1",
+      ultimoSeq: 90,
+      refertista: "Anna",
+    });
+
+    expect(partitaUpdateManyMock).toHaveBeenCalledTimes(1);
+    expect(partitaUpdateManyMock).toHaveBeenCalledWith({
+      where: {
+        id: "partita-1",
+        categoriaTorneoId: "categoria-1",
+        OR: [{ refertoRegistroId: null }, { refertoRegistroId: "reg-1" }],
+      },
+      data: { ...dati, refertista: "Anna", refertoRegistroId: "reg-1", refertoUltimoSeq: 90 },
+    });
   });
 });

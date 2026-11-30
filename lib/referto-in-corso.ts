@@ -10,8 +10,37 @@ import type {
 } from "@/lib/api-tablet/contratto";
 
 // Referto elettronico, story 4.1 (AD-7, AD-8, AD-11): "referto in corso" sul
-// server. Per ora solo i risultati dei set chiusi; mai scritture su
-// PartitaTorneo.
+// server: risultati dei set chiusi e backup. Mai scritture su PartitaTorneo
+// (la registrazione del risultato e' in registrazione-risultato-torneo.ts).
+
+/** Story 5.2: la gara ha il marcatore del referto firmato (non si scrive piu' nulla). */
+export async function garaRegistrata(garaId: string): Promise<boolean> {
+  const partita = await prisma.partitaTorneo.findUnique({
+    where: { id: garaId },
+    select: { refertoRegistroId: true },
+  });
+  return partita?.refertoRegistroId != null;
+}
+
+/** Story 5.2: c'e' il backup di quel registro, con quell'epoca e fino a quell'evento. */
+export async function backupConfermato(
+  garaId: string,
+  epoca: number,
+  registroId: string,
+  ultimoSeq: number
+): Promise<boolean> {
+  const righe = await prisma.$queryRaw<{ registroId: string; epoca: number; ultimoSeq: number }[]>`
+    SELECT "registroId", "epoca", "ultimoSeq"
+    FROM "backup_referto"
+    WHERE "partitaTorneoId" = ${garaId}`;
+  const riga = righe[0];
+  return (
+    riga !== undefined &&
+    riga.registroId === registroId &&
+    Number(riga.epoca) === epoca &&
+    Number(riga.ultimoSeq) === ultimoSeq
+  );
+}
 
 type RigaRisultato = {
   numeroSet: number;

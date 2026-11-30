@@ -10,6 +10,8 @@ import {
   leggiParametri,
   LUNGHEZZA_MASSIMA_BLOB_BACKUP,
   leggiRichiestaBackup,
+  leggiRichiestaChiusura,
+  leggiRispostaChiusura,
   leggiRichiestaRisultatoSet,
   leggiRispostaBackup,
   leggiRispostaLeggiBackup,
@@ -339,5 +341,39 @@ describe("contratto delle rose", () => {
       expect(leggiRispostaLeggiBackup({ backup: { ...backup, hash: "x" } })).toBeUndefined();
       expect(leggiRispostaLeggiBackup({ backup: { ...backup, ultimoSeq: 0 } })).toBeUndefined();
     });
+  });
+});
+
+describe("chiusura (story 5.2)", () => {
+  const REGISTRO = "123e4567-e89b-42d3-a456-426614174000";
+  const SET = { casa: 25, ospite: 20 };
+  const CORPO = { registroId: REGISTRO, ultimoSeq: 90, set: [SET, { casa: 25, ospite: 23 }], refertista: "Anna" };
+
+  it("legge la richiesta, con il refertista senza spazi ai bordi e i set nell'ordine", () => {
+    expect(leggiRichiestaChiusura({ ...CORPO, refertista: "  Anna  " })).toEqual(CORPO);
+    expect(leggiRichiestaChiusura({ ...CORPO, set: Array(5).fill(SET) })?.set).toHaveLength(5);
+    expect(leggiRichiestaChiusura({ ...CORPO, refertista: "x".repeat(100) })).toBeDefined();
+  });
+
+  it.each([
+    ["registroId", { registroId: "x" }],
+    ["ultimoSeq", { ultimoSeq: 0 }],
+    ["un solo set", { set: [SET] }],
+    ["sei set", { set: Array(6).fill(SET) }],
+    ["set non valido", { set: [SET, { casa: -1, ospite: 3 }] }],
+    ["set assenti", { set: undefined }],
+    ["refertista vuoto", { refertista: "   " }],
+    ["refertista lungo", { refertista: "x".repeat(101) }],
+    ["refertista assente", { refertista: undefined }],
+  ])("rifiuta %s", (_caso, campi) => {
+    expect(leggiRichiestaChiusura({ ...CORPO, ...campi })).toBeUndefined();
+  });
+
+  it("legge la risposta", () => {
+    expect(leggiRispostaChiusura({ registroId: REGISTRO, ultimoSeq: 3 })).toEqual({
+      registroId: REGISTRO,
+      ultimoSeq: 3,
+    });
+    expect(leggiRispostaChiusura({ registroId: REGISTRO })).toBeUndefined();
   });
 });

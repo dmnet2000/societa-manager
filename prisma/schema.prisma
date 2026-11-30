@@ -1259,6 +1259,11 @@ model PartitaTorneo {
   // lo valorizza esplicitamente salvando il risultato (stesso form/stessa
   // Server Action, spec-20-34 Boundaries "Always").
   refertista         String?
+  // Referto elettronico, story 5.2 (AD-9): marcatore del referto firmato che ha
+  // registrato il risultato (registro del tablet e ultimo evento). null = la gara
+  // non e' chiusa dal referto. Scritto nella stessa istruzione del risultato.
+  refertoRegistroId  String?
+  refertoUltimoSeq   Int?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   // Referto elettronico, story 2.5 (AD-2): tablet assegnato e sua epoca -

@@ -6,6 +6,7 @@ import {
   creaPartiteTorneo,
   elencaPartiteTorneo,
   aggiornaRisultatoPartitaTorneo,
+  aggiornaRisultatoRefertoPartitaTorneo,
   trovaPartitaTorneoPerId,
   assegnaSlotPartitaTorneo,
   elencaSlotTorneoLiberi,
@@ -349,17 +350,27 @@ async function erroreModificaBloccata(partita: {
   return null;
 }
 
+// Story 5.2 (AD-9): il referto firmato da cui arriva il risultato; refertista e
+// marcatore si scrivono insieme ai parziali.
+export type RefertoFirmato = { registroId: string; ultimoSeq: number; refertista: string };
+
 export type RisultatoDaRegistrare = {
   id: string;
   categoriaTorneoId: string;
   set1: RisultatoSet;
   set2: RisultatoSet;
   set3?: RisultatoSet;
+  referto?: RefertoFirmato;
 };
 
 export type EsitoRegistrazioneRisultato =
   | { success: true; edizioneTorneoId: string }
   | { error: { code: "VALIDATION"; message: string } };
+
+const ERRORE_PUNTEGGIO = {
+  code: "VALIDATION",
+  message: "Il punteggio inserito non è coerente con il regolamento (al meglio dei 3 set).",
+} as const;
 
 // spec-20-3 Boundaries: un punteggio e' valido solo se strutturalmente
 // coerente con "al meglio dei 3 set" (risultatoValido, riusata qui e non
@@ -376,15 +387,10 @@ export async function registraRisultatoPartitaTorneo({
   set1,
   set2,
   set3,
+  referto,
 }: RisultatoDaRegistrare): Promise<EsitoRegistrazioneRisultato> {
   if (!risultatoValido(set1, set2, set3)) {
-    return {
-      error: {
-        code: "VALIDATION",
-        message:
-          "Il punteggio inserito non è coerente con il regolamento (al meglio dei 3 set).",
-      },
-    };
+    return { error: ERRORE_PUNTEGGIO };
   }
 
   // Mirror del controllo "Categoria non trovata" delle altre azioni Squadra
@@ -408,14 +414,17 @@ export async function registraRisultatoPartitaTorneo({
     }
   }
 
-  const risultato = await aggiornaRisultatoPartitaTorneo(id, categoriaTorneoId, {
+  const parziali = {
     set1Casa: set1.casa,
     set1Ospite: set1.ospite,
     set2Casa: set2.casa,
     set2Ospite: set2.ospite,
     set3Casa: set3 ? set3.casa : null,
     set3Ospite: set3 ? set3.ospite : null,
-  });
+  };
+  const risultato = referto
+    ? await aggiornaRisultatoRefertoPartitaTorneo(id, categoriaTorneoId, parziali, referto)
+    : await aggiornaRisultatoPartitaTorneo(id, categoriaTorneoId, parziali);
   if (risultato.count === 0) {
     return {
       error: { code: "VALIDATION", message: "Incontro non trovato in questa Categoria." },
@@ -433,4 +442,45 @@ export async function registraRisultatoPartitaTorneo({
   }
 
   return { success: true, edizioneTorneoId: categoria.edizioneTorneoId };
+}
+
+// Story 5.2: registra il risultato di un referto firmato (da 2 a 5 set in
+// ordine). La PartitaTorneo tiene al massimo 3 set: oltre, stesso rifiuto del
+// punteggio incoerente, senza leggere ne' scrivere nulla.
+export async function registraRisultatoReferto({
+  id,
+  categoriaTorneoId,
+  set,
+  referto,
+}: {
+  id: string;
+  categoriaTorneoId: string;
+  set: readonly RisultatoSet[];
+  referto: RefertoFirmato;
+}): Promise<EsitoRegistrazioneRisultato> {
+  const [set1, set2, set3, ...altri] = set;
+  if (!set1 || !set2 || altri.length > 0) {
+    return { error: ERRORE_PUNTEGGIO };
+  }
+  return registraRisultatoPartitaTorneo({ id, categoriaTorneoId, set1, set2, set3, referto });
+}
+
+// Story 5.2 (AD-9): per una gara gia' registrata dal referto, rilancia la sola
+// generazione delle finali (idempotente): al primo giro puo' essere fallita
+// dopo la scrittura del risultato. `null` se la Categoria non esiste.
+export async function completaFinaliPartitaRegistrata(partita: {
+  categoriaTorneoId: string;
+  fase: FaseTorneo;
+  tabellone: TabelloneTorneo | null;
+}): Promise<{ edizioneTorneoId: string } | null> {
+  const categoria = await trovaCategoriaTorneoPerId(partita.categoriaTorneoId);
+  if (!categoria) return null;
+  if (partita.fase === "SEMIFINALE" && partita.tabellone) {
+    await generaFinaliSeCompletate(
+      partita.categoriaTorneoId,
+      categoria.edizioneTorneoId,
+      partita.tabellone
+    );
+  }
+  return { edizioneTorneoId: categoria.edizioneTorneoId };
 }

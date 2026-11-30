@@ -418,6 +418,31 @@ export async function aggiornaRisultatoPartitaTorneo(
   });
 }
 
+// Referto elettronico, story 5.2 (AD-9): risultato di un referto firmato.
+// Parziali, refertista e marcatore nella stessa UPDATE (altrimenti un
+// ritentativo di una semifinale registrata a meta' risulterebbe rifiutato),
+// solo se la gara non ha il marcatore di un altro registro (count 0).
+export async function aggiornaRisultatoRefertoPartitaTorneo(
+  id: string,
+  categoriaTorneoId: string,
+  dati: Parameters<typeof aggiornaRisultatoPartitaTorneo>[2],
+  referto: { registroId: string; ultimoSeq: number; refertista: string }
+) {
+  return prisma.partitaTorneo.updateMany({
+    where: {
+      id,
+      categoriaTorneoId,
+      OR: [{ refertoRegistroId: null }, { refertoRegistroId: referto.registroId }],
+    },
+    data: {
+      ...dati,
+      refertista: referto.refertista,
+      refertoRegistroId: referto.registroId,
+      refertoUltimoSeq: referto.ultimoSeq,
+    },
+  });
+}
+
 // Story 20.35 (Epic 20, Torneo Memorial): assegnazione del Refertista
 // indipendente dal risultato - mirror esatto di assegnaSlotPartitaTorneo
 // sopra (stesso updateMany scoped su id+categoriaTorneoId), cosi' come lo

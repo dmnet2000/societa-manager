@@ -546,3 +546,74 @@ export function leggiRispostaLeggiBackup(corpo: unknown): RispostaLeggiBackup | 
   }
   return { backup: { registroId, epoca, ultimoSeq, hash, blob } };
 }
+
+/** Lunghezza massima del nome del refertista nella chiusura, tolti gli spazi ai bordi (story 5.2). */
+export const LUNGHEZZA_MASSIMA_REFERTISTA = 100;
+
+/** Punteggio di un set nella chiusura. */
+export interface SetChiusura {
+  readonly casa: number;
+  readonly ospite: number;
+}
+
+/**
+ * Corpo di `PUT /api/tablet/v1/gare/{garaId}/chiusura?epoca=N` (story 5.2):
+ * registra il risultato di un referto firmato. `ultimoSeq` e' l'ultimo evento
+ * del registro `registroId`, gia' confermato dal backup; `set` va da 2 a 5, in
+ * ordine di gioco; `refertista` e' il segnapunti (da 1 a 100 caratteri).
+ */
+export interface RichiestaChiusura {
+  readonly registroId: string;
+  readonly ultimoSeq: number;
+  readonly set: readonly SetChiusura[];
+  readonly refertista: string;
+}
+
+/** Risposta della chiusura: il registro registrato in Societa' Manager. */
+export interface RispostaChiusura {
+  readonly registroId: string;
+  readonly ultimoSeq: number;
+}
+
+const MINIMO_SET_CHIUSURA = 2;
+const MASSIMO_SET_CHIUSURA = 5;
+
+function leggiSetChiusura(valore: unknown): SetChiusura | undefined {
+  if (!eOggetto(valore)) return undefined;
+  const { casa, ospite } = valore;
+  return ePunteggio(casa) && ePunteggio(ospite) ? { casa, ospite } : undefined;
+}
+
+/**
+ * Legge un corpo JSON come richiesta di chiusura; `undefined` se non lo e'.
+ * Il `refertista` restituito e' senza spazi ai bordi.
+ */
+export function leggiRichiestaChiusura(corpo: unknown): RichiestaChiusura | undefined {
+  if (!eOggetto(corpo)) return undefined;
+  const { registroId, ultimoSeq, refertista } = corpo;
+  if (
+    typeof registroId !== "string" ||
+    !UUID.test(registroId) ||
+    !eInteroPositivo(ultimoSeq) ||
+    typeof refertista !== "string"
+  ) {
+    return undefined;
+  }
+  const nome = refertista.trim();
+  if (nome.length === 0 || nome.length > LUNGHEZZA_MASSIMA_REFERTISTA) return undefined;
+  const set = leggiElenco(corpo["set"], leggiSetChiusura);
+  if (set === undefined || set.length < MINIMO_SET_CHIUSURA || set.length > MASSIMO_SET_CHIUSURA) {
+    return undefined;
+  }
+  return { registroId, ultimoSeq, set, refertista: nome };
+}
+
+/** Legge un corpo JSON come risposta della chiusura; `undefined` se non lo e'. */
+export function leggiRispostaChiusura(corpo: unknown): RispostaChiusura | undefined {
+  if (!eOggetto(corpo)) return undefined;
+  const { registroId, ultimoSeq } = corpo;
+  if (typeof registroId !== "string" || !UUID.test(registroId) || !eInteroPositivo(ultimoSeq)) {
+    return undefined;
+  }
+  return { registroId, ultimoSeq };
+}
