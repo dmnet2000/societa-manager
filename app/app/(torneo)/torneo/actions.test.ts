@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach } from "vitest";
 
 // Story 20.5: actions.ts importa ora anche lib/storage/volantino-torneo.ts e
 // lib/storage/validazione-immagine.ts, entrambe con "server-only" in testa -
@@ -6351,4 +6352,269 @@ describe("automatic Slot assignment wiring (spec-20-9)", () => {
       "edizione-1"
     );
   });
+});
+
+// Story 5.1 (referto elettronico): caratterizzazione di salvaRisultatoPartitaTorneoAction
+// scritta PRIMA di spostare la registrazione del risultato in lib/ - fissa il
+// comportamento di oggi che i test sopra non coprivano.
+describe("salvaRisultatoPartitaTorneoAction (caratterizzazione, story 5.1)", () => {
+  const campi = {
+    id: "partita-1",
+    categoriaTorneoId: "categoria-1",
+    set1Casa: "25",
+    set1Ospite: "20",
+    set2Casa: "25",
+    set2Ospite: "18",
+  };
+
+  const erroreInterno = {
+    error: { code: "INTERNAL", message: "Impossibile salvare il risultato. Riprova." },
+  };
+
+  // partita-1: a1 batte b2 al terzo set; partita-2: a2 (ospite) batte b1 al
+  // terzo set dopo aver perso il primo.
+  const semifinali = [
+    {
+      id: "partita-1",
+      categoriaTorneoId: "categoria-1",
+      squadraCasaId: "a1",
+      squadraOspiteId: "b2",
+      fase: "SEMIFINALE",
+      tabellone: "POSIZIONI_1_4",
+      set1Casa: 20,
+      set1Ospite: 25,
+      set2Casa: 25,
+      set2Ospite: 18,
+      set3Casa: 15,
+      set3Ospite: 12,
+    },
+    {
+      id: "partita-2",
+      categoriaTorneoId: "categoria-1",
+      squadraCasaId: "b1",
+      squadraOspiteId: "a2",
+      fase: "SEMIFINALE",
+      tabellone: "POSIZIONI_1_4",
+      set1Casa: 25,
+      set1Ospite: 20,
+      set2Casa: 15,
+      set2Ospite: 25,
+      set3Casa: 10,
+      set3Ospite: 15,
+    },
+  ];
+
+  const finali = [
+    {
+      id: "finale-vincenti",
+      fase: "FINALE_VINCENTI",
+      tabellone: "POSIZIONI_1_4",
+      slotTorneoId: null,
+    },
+    {
+      id: "finale-perdenti",
+      fase: "FINALE_PERDENTI",
+      tabellone: "POSIZIONI_1_4",
+      slotTorneoId: null,
+    },
+  ];
+
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    aggiornaRisultatoPartitaTorneoMock.mockResolvedValue({ count: 1 });
+  });
+
+  afterEach(() => {
+    consoleErrorSpy.mockRestore();
+  });
+
+  function secondaSemifinale() {
+    trovaPartitaTorneoPerIdMock.mockResolvedValue({
+      id: "partita-1",
+      categoriaTorneoId: "categoria-1",
+      fase: "SEMIFINALE",
+      tabellone: "POSIZIONI_1_4",
+    });
+    let create = false;
+    elencaPartiteTorneoMock.mockImplementation(async () =>
+      create ? [...semifinali, ...finali] : semifinali
+    );
+    creaPartiteTorneoMock.mockImplementation(async () => {
+      create = true;
+      return { count: 2 };
+    });
+    assegnaSlotPartitaTorneoMock.mockResolvedValue({ count: 1 });
+  }
+
+  function slotLiberiPerFase() {
+    elencaSlotTorneoLiberiMock.mockImplementation(async (_edizione: string, fase: string) =>
+      fase === "FINALE_VINCENTI" ? [{ id: "slot-v" }] : [{ id: "slot-p" }]
+    );
+  }
+
+  const salva = () => salvaRisultatoPartitaTorneoAction(undefined, buildFormData(campi));
+
+  it("does not read nor write anything when the third set is missing on a 1-1", async () => {
+    const result = await salvaRisultatoPartitaTorneoAction(
+      undefined,
+      buildFormData({ ...campi, set2Casa: "18", set2Ospite: "25" })
+    );
+
+    expect(result).toEqual({
+      error: {
+        code: "VALIDATION",
+        message:
+          "Il punteggio inserito non è coerente con il regolamento (al meglio dei 3 set).",
+      },
+    });
+    expect(trovaCategoriaTorneoPerIdMock).not.toHaveBeenCalled();
+    expect(aggiornaRisultatoPartitaTorneoMock).not.toHaveBeenCalled();
+  });
+
+  it("stops before reading the Partita when the Categoria does not exist", async () => {
+    trovaCategoriaTorneoPerIdMock.mockResolvedValue(null);
+
+    const result = await salva();
+
+    expect(result).toEqual({
+      error: { code: "VALIDATION", message: "Categoria non trovata." },
+    });
+    expect(trovaPartitaTorneoPerIdMock).not.toHaveBeenCalled();
+    expect(aggiornaRisultatoPartitaTorneoMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("reports the Incontro not found, without finali nor revalidation, when no row is updated", async () => {
+    trovaPartitaTorneoPerIdMock.mockResolvedValue(null);
+    aggiornaRisultatoPartitaTorneoMock.mockResolvedValue({ count: 0 });
+
+    const result = await salva();
+
+    expect(result).toEqual({
+      error: { code: "VALIDATION", message: "Incontro non trovato in questa Categoria." },
+    });
+    expect(elencaPartiteTorneoMock).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("turns a failing read into INTERNAL and logs it", async () => {
+    const errore = new Error("db down");
+    trovaCategoriaTorneoPerIdMock.mockRejectedValue(errore);
+
+    const result = await salva();
+
+    expect(result).toEqual(erroreInterno);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(errore);
+  });
+
+  it("derives winners and losers of semifinali decided at the third set", async () => {
+    secondaSemifinale();
+
+    await salva();
+
+    expect(creaPartiteTorneoMock).toHaveBeenCalledWith([
+      expect.objectContaining({
+        fase: "FINALE_VINCENTI",
+        squadraCasaId: "a1",
+        squadraOspiteId: "a2",
+      }),
+      expect.objectContaining({
+        fase: "FINALE_PERDENTI",
+        squadraCasaId: "b2",
+        squadraOspiteId: "b1",
+      }),
+    ]);
+  });
+
+  it("assigns a free Slot to each of the finali just created", async () => {
+    secondaSemifinale();
+    slotLiberiPerFase();
+
+    const result = await salva();
+
+    expect(result).toEqual({ success: true });
+    expect(elencaSlotTorneoLiberiMock.mock.calls).toEqual([
+      ["edizione-1", "FINALE_VINCENTI", "POSIZIONI_1_4"],
+      ["edizione-1", "FINALE_PERDENTI", "POSIZIONI_1_4"],
+    ]);
+    expect(assegnaSlotPartitaTorneoMock.mock.calls).toEqual([
+      ["finale-vincenti", "categoria-1", "slot-v"],
+      ["finale-perdenti", "categoria-1", "slot-p"],
+    ]);
+  });
+
+  it("assigns the reserved Slot to a finale and releases the reservation", async () => {
+    secondaSemifinale();
+    trovaSlotPrenotatoMock.mockImplementation(async (_categoria: string, fase: string) =>
+      fase === "FINALE_VINCENTI" ? { id: "slot-riservato" } : null
+    );
+
+    const result = await salva();
+
+    expect(result).toEqual({ success: true });
+    expect(trovaSlotPrenotatoMock).toHaveBeenCalledWith(
+      "categoria-1",
+      "FINALE_VINCENTI",
+      "POSIZIONI_1_4",
+      null
+    );
+    expect(assegnaSlotPartitaTorneoMock.mock.calls).toEqual([
+      ["finale-vincenti", "categoria-1", "slot-riservato"],
+    ]);
+    expect(rimuoviPrenotazioneSlotTorneoMock).toHaveBeenCalledWith("slot-riservato", "edizione-1");
+  });
+
+  it("creates the finali without Slot, still succeeding, when no Slot is free", async () => {
+    secondaSemifinale();
+
+    const result = await salva();
+
+    expect(result).toEqual({ success: true });
+    expect(creaPartiteTorneoMock).toHaveBeenCalled();
+    expect(assegnaSlotPartitaTorneoMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["reading the reservation", trovaSlotPrenotatoMock],
+    ["reading the free Slots", elencaSlotTorneoLiberiMock],
+    ["writing the Slot", assegnaSlotPartitaTorneoMock],
+  ])("only logs a failure while %s and still succeeds", async (_descrizione, mock) => {
+    secondaSemifinale();
+    slotLiberiPerFase();
+    const errore = new Error("slot down");
+    mock.mockRejectedValue(errore);
+
+    const result = await salva();
+
+    expect(result).toEqual({ success: true });
+    expect(consoleErrorSpy).toHaveBeenCalledWith(errore);
+    expect(revalidatePathMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["a generic error", new Error("db down")],
+    [
+      "a collision on the numero constraint",
+      Object.assign(new Error("Unique constraint failed"), {
+        code: "P2002",
+        meta: { target: ["edizioneTorneoId", "numero"] },
+      }),
+    ],
+  ])(
+    "keeps the saved result but returns INTERNAL, without revalidating, on %s creating the finali",
+    async (_descrizione, errore) => {
+      secondaSemifinale();
+      creaPartiteTorneoMock.mockRejectedValue(errore);
+
+      const result = await salva();
+
+      expect(result).toEqual(erroreInterno);
+      expect(aggiornaRisultatoPartitaTorneoMock).toHaveBeenCalledTimes(1);
+      expect(consoleErrorSpy).toHaveBeenCalledWith(errore);
+      expect(revalidatePathMock).not.toHaveBeenCalled();
+      expect(assegnaSlotPartitaTorneoMock).not.toHaveBeenCalled();
+    }
+  );
 });

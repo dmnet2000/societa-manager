@@ -354,8 +354,9 @@ export async function cancellaPartiteTorneo(categoriaTorneoId: string) {
 // coppie di entrambi i gironi in un'unica scrittura. Story 20.4: fase/
 // tabellone opzionali - il default Prisma (GIRONE/null) copre il chiamante
 // esistente (generaCalendarioGironiAction, mai passa questi campi);
-// generaTabelloneAction/il side-effect di salvaRisultatoPartitaTorneoAction
-// li passano esplicitamente per le semifinali/finali. Story 20.11:
+// generaTabelloneAction/il side-effect di registraRisultatoPartitaTorneo
+// (lib/registrazione-risultato-torneo.ts) li passano esplicitamente per le
+// semifinali/finali. Story 20.11:
 // edizioneTorneoId/numero ora obbligatori (mai opzionali) - il chiamante
 // calcola sempre entrambi (prossimoNumeroPartitaTorneo sopra +
 // categoria.edizioneTorneoId gia' risolto) prima di invocare questa
@@ -375,8 +376,9 @@ export async function creaPartiteTorneo(
 }
 
 // Story 20.4: riaggiunta (rimossa come codice morto in Story 20.3) - ora
-// serve davvero a salvaRisultatoPartitaTorneoAction per rileggere
-// server-side la fase/il tabellone reali della PartitaTorneo appena
+// serve davvero a registraRisultatoPartitaTorneo
+// (lib/registrazione-risultato-torneo.ts) per rileggere server-side la
+// fase/il tabellone reali della PartitaTorneo appena
 // salvata, mai fidandosi di un campo inviato dal client (stessa disciplina
 // gia' applicata ripetutamente in questa epica).
 export async function trovaPartitaTorneoPerId(id: string) {
@@ -715,7 +717,7 @@ export async function assegnaSlotPartitaTorneo(
 // fase/tabellone, ordinati per data/ora crescenti (spec-20-9 Design Notes:
 // "nessuna logica di abbinamento intelligente", solo ordine deterministico
 // semplice) - usata sia dall'auto-assegnazione best-effort di
-// generaTabelloneAction/generaFinaliSeCompletate (app/app/(torneo)/torneo/actions.ts)
+// generaTabelloneAction e dalle finali (lib/registrazione-risultato-torneo.ts)
 // sia, potenzialmente, per segnalare la disponibilita' nel form manuale.
 // Story 20.21: where esteso con "prenotazioneCategoriaTorneoId: null" - uno
 // Slot prenotato per una riga precisa del prospetto ipotetico non fa mai
@@ -779,9 +781,10 @@ export async function rimuoviPrenotazioneSlotTorneo(id: string, edizioneTorneoId
 }
 
 // Trova lo SlotTorneo (se esiste) gia' prenotato per una riga precisa del
-// prospetto ipotetico - usata sia da generaTabelloneAction/
-// generaFinaliSeCompletate (app/app/(torneo)/torneo/actions.ts) per
-// assegnare direttamente quello Slot PRIMA di ricadere sul best-effort
+// prospetto ipotetico - usata sia da assegnaSlotAutomaticamente
+// (lib/registrazione-risultato-torneo.ts, chiamata da generaTabelloneAction in
+// torneo/actions.ts e dalla generazione delle finali) per assegnare
+// direttamente quello Slot PRIMA di ricadere sul best-effort
 // generico, sia da prenotaSlotIpoteticoAction per trovare (e liberare) la
 // prenotazione precedente sulla stessa riga quando viene sostituita.
 // findFirst (non findUnique): nessun vincolo di unicita' DB su questa
