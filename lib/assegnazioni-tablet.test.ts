@@ -50,6 +50,7 @@ describe("assegnaTabletPartita", () => {
     expect(assegnazioneUpdateManyMock).toHaveBeenCalledWith({
       where: {
         partitaTorneoId: "p1",
+        partitaTorneo: { refertoRegistroId: null },
         OR: [{ utenteId: null }, { utenteId: { not: "campo2" } }],
       },
       data: { utenteId: "campo2", epoca: { increment: 1 } },
@@ -80,10 +81,22 @@ describe("assegnaTabletPartita", () => {
     await expect(assegnaTabletPartita("p1", null)).resolves.toBe("cambiata");
 
     expect(assegnazioneUpdateManyMock).toHaveBeenCalledWith({
-      where: { partitaTorneoId: "p1", utenteId: { not: null } },
+      where: { partitaTorneoId: "p1", utenteId: { not: null }, partitaTorneo: { refertoRegistroId: null } },
       data: { utenteId: null, epoca: { increment: 1 } },
     });
     expect(assegnazioneCreateManyMock).not.toHaveBeenCalled();
+  });
+
+  it("gara chiusa (marcatore): ne' il cambio ne' 'nessun tablet' scrivono, epoca invariata", async () => {
+    // La where esclude la gara con il marcatore: nessuna riga cambia.
+    assegnazioneUpdateManyMock.mockResolvedValue({ count: 0 });
+    assegnazioneCreateManyMock.mockResolvedValue({ count: 0 });
+
+    await expect(assegnaTabletPartita("p1", "campo2")).resolves.toBe("invariata");
+    await expect(assegnaTabletPartita("p1", null)).resolves.toBe("invariata");
+    for (const [arg] of assegnazioneUpdateManyMock.mock.calls) {
+      expect(arg.where.partitaTorneo).toEqual({ refertoRegistroId: null });
+    }
   });
 
   it("nessun tablet su una gara senza riga o gia' vuota: nessuna scrittura", async () => {

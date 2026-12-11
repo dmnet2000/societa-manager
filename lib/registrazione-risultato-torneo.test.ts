@@ -13,6 +13,8 @@ const torneo = vi.hoisted(() => ({
   creaPartiteTorneo: vi.fn(),
   elencaPartiteTorneo: vi.fn(),
   aggiornaRisultatoPartitaTorneo: vi.fn(),
+  aggiornaRisultatoRefertoPartitaTorneo: vi.fn(),
+  segnaRegistrataAMano: vi.fn(),
   trovaPartitaTorneoPerId: vi.fn(),
   assegnaSlotPartitaTorneo: vi.fn(),
   elencaSlotTorneoLiberi: vi.fn(),
@@ -69,6 +71,8 @@ beforeEach(() => {
   });
   torneo.contaPartiteTorneoTabellone.mockResolvedValue(0);
   torneo.aggiornaRisultatoPartitaTorneo.mockResolvedValue({ count: 1 });
+  torneo.aggiornaRisultatoRefertoPartitaTorneo.mockResolvedValue({ count: 1 });
+  torneo.segnaRegistrataAMano.mockResolvedValue({ count: 0 });
   torneo.elencaPartiteTorneo.mockResolvedValue([]);
   torneo.prossimoNumeroPartitaTorneo.mockResolvedValue(1);
   torneo.elencaSlotTorneoLiberi.mockResolvedValue([]);
@@ -97,6 +101,29 @@ describe("registraRisultatoPartitaTorneo", () => {
         set3Ospite: null,
       }
     );
+  });
+
+  it("story 5.3: dopo una scrittura del form riuscita chiede la transizione a registrata a mano", async () => {
+    await registraRisultatoPartitaTorneo(risultato);
+    expect(torneo.segnaRegistrataAMano).toHaveBeenCalledWith("partita-1");
+  });
+
+  it("story 5.3: il referto firmato non passa da registrata a mano", async () => {
+    await registraRisultatoPartitaTorneo({
+      ...risultato,
+      referto: { registroId: "r", ultimoSeq: 1, refertista: "x" },
+    });
+    expect(torneo.aggiornaRisultatoRefertoPartitaTorneo).toHaveBeenCalledTimes(1);
+    expect(torneo.segnaRegistrataAMano).not.toHaveBeenCalled();
+  });
+
+  it("story 5.3: nessuna transizione se il form e' rifiutato (blocco o nessuna riga)", async () => {
+    torneo.contaPartiteTorneoTabellone.mockResolvedValue(4);
+    await registraRisultatoPartitaTorneo(risultato);
+    torneo.contaPartiteTorneoTabellone.mockResolvedValue(0);
+    torneo.aggiornaRisultatoPartitaTorneo.mockResolvedValue({ count: 0 });
+    await registraRisultatoPartitaTorneo(risultato);
+    expect(torneo.segnaRegistrataAMano).not.toHaveBeenCalled();
   });
 
   it.each([

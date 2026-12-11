@@ -128,6 +128,8 @@ const {
   assegnaSlotPartitaTorneo,
   assegnaRefertistaPartitaTorneo,
   aggiornaRisultatoRefertoPartitaTorneo,
+  segnaChiusuraNonRegistrata,
+  segnaRegistrataAMano,
   elencaSlotTorneoLiberi,
   prenotaSlotTorneo,
   rimuoviPrenotazioneSlotTorneo,
@@ -1407,7 +1409,41 @@ describe("aggiornaRisultatoRefertoPartitaTorneo (story 5.2)", () => {
         categoriaTorneoId: "categoria-1",
         OR: [{ refertoRegistroId: null }, { refertoRegistroId: "reg-1" }],
       },
-      data: { ...dati, refertista: "Anna", refertoRegistroId: "reg-1", refertoUltimoSeq: 90 },
+      data: { ...dati, refertista: "Anna", refertoRegistroId: "reg-1", refertoUltimoSeq: 90, refertoStatoChiusura: "REGISTRATA" },
+    });
+  });
+});
+
+describe("segnaChiusuraNonRegistrata e segnaRegistrataAMano (story 5.3)", () => {
+  it("segna la chiusura non registrata in una sola updateMany, solo senza marcatore, senza toccare i parziali", async () => {
+    partitaUpdateManyMock.mockReset();
+    partitaUpdateManyMock.mockResolvedValue({ count: 1 });
+    const set = [{ casa: 25, ospite: 20 }, { casa: 25, ospite: 18 }];
+
+    await segnaChiusuraNonRegistrata("partita-1", { registroId: "reg-1", ultimoSeq: 90, refertista: "Anna" }, set, "Motivo");
+
+    expect(partitaUpdateManyMock).toHaveBeenCalledTimes(1);
+    expect(partitaUpdateManyMock).toHaveBeenCalledWith({
+      where: { id: "partita-1", refertoRegistroId: null },
+      data: {
+        refertoRegistroId: "reg-1",
+        refertoUltimoSeq: 90,
+        refertoStatoChiusura: "CHIUSA_NON_REGISTRATA",
+        refertoMotivoRifiuto: "Motivo",
+        refertoRespinto: { set, refertista: "Anna" },
+      },
+    });
+  });
+
+  it("registrata a mano: updateMany condizionata a CHIUSA_NON_REGISTRATA, solo lo stato", async () => {
+    partitaUpdateManyMock.mockReset();
+    partitaUpdateManyMock.mockResolvedValue({ count: 1 });
+
+    await segnaRegistrataAMano("partita-1");
+
+    expect(partitaUpdateManyMock).toHaveBeenCalledWith({
+      where: { id: "partita-1", refertoStatoChiusura: "CHIUSA_NON_REGISTRATA" },
+      data: { refertoStatoChiusura: "REGISTRATA_A_MANO" },
     });
   });
 });

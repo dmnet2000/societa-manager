@@ -52,6 +52,9 @@ function partita(
     refertista: null,
     refertoRegistroId: null,
     refertoUltimoSeq: null,
+    refertoStatoChiusura: null,
+    refertoMotivoRifiuto: null,
+    refertoRespinto: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

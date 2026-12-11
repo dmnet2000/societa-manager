@@ -71,6 +71,7 @@ describe("contratto API del tablet", () => {
       data: "2027-09-04",
       ora: "15:30",
       luogo: "Palazzetto - Campo 1",
+      chiusura: null,
     };
 
     it("legge l'elenco, anche vuoto", () => {
@@ -86,6 +87,19 @@ describe("contratto API del tablet", () => {
     it("accetta nomi vuoti (un dato vecchio non nasconde tutto l'elenco)", () => {
       const nomiVuoti = { ...GARA, categoria: "", casa: "", ospite: "", luogo: "" };
       expect(leggiGare({ gare: [nomiVuoti] })).toEqual({ gare: [nomiVuoti] });
+    });
+
+    it.each(["REGISTRATA", "CHIUSA_NON_REGISTRATA", "REGISTRATA_A_MANO"])(
+      "accetta chiusura %s",
+      (chiusura) => {
+        expect(leggiGare({ gare: [{ ...GARA, chiusura }] })).toEqual({ gare: [{ ...GARA, chiusura }] });
+      }
+    );
+
+    it("una gara senza il campo chiusura (copia locale vecchia) si legge con chiusura null", () => {
+      const vecchia: Record<string, unknown> = { ...GARA };
+      delete vecchia.chiusura;
+      expect(leggiGare({ gare: [vecchia] })).toEqual({ gare: [GARA] });
     });
 
     it("tiene solo i campi del contratto", () => {
@@ -110,6 +124,8 @@ describe("contratto API del tablet", () => {
       ["data assente invece di null", { ...GARA, data: undefined }],
       ["data vuota", { ...GARA, data: "" }],
       ["luogo non testo", { ...GARA, luogo: 1 }],
+      ["chiusura sconosciuta", { ...GARA, chiusura: "ALTRO" }],
+      ["chiusura non testo", { ...GARA, chiusura: 1 }],
     ])("rifiuta tutta la risposta con una gara malformata (%s)", (_nome, gara) => {
       expect(leggiGare({ gare: [GARA, gara] })).toBeUndefined();
     });

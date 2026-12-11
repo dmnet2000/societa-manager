@@ -18,6 +18,8 @@ const torneo = vi.hoisted(() => ({
   elencaPartiteTorneo: vi.fn(),
   aggiornaRisultatoPartitaTorneo: vi.fn(),
   aggiornaRisultatoRefertoPartitaTorneo: vi.fn(),
+  segnaChiusuraNonRegistrata: vi.fn(),
+  segnaRegistrataAMano: vi.fn(),
   trovaPartitaTorneoPerId: vi.fn(),
   assegnaSlotPartitaTorneo: vi.fn(),
   elencaSlotTorneoLiberi: vi.fn(),
@@ -60,6 +62,9 @@ type Partita = {
   refertista: string | null;
   refertoRegistroId: string | null;
   refertoUltimoSeq: number | null;
+  refertoStatoChiusura: string | null;
+  refertoMotivoRifiuto: string | null;
+  refertoRespinto: unknown;
 };
 
 function partita(id: string, casa: string, ospite: string, altro: Partial<Partita> = {}): Partita {
@@ -79,6 +84,9 @@ function partita(id: string, casa: string, ospite: string, altro: Partial<Partit
     refertista: null,
     refertoRegistroId: null,
     refertoUltimoSeq: null,
+    refertoStatoChiusura: null,
+    refertoMotivoRifiuto: null,
+    refertoRespinto: null,
     ...altro,
   };
 }
@@ -128,6 +136,19 @@ beforeEach(() => {
       refertista: referto.refertista,
       refertoRegistroId: referto.registroId,
       refertoUltimoSeq: referto.ultimoSeq,
+      refertoStatoChiusura: "REGISTRATA",
+    });
+    return { count: 1 };
+  });
+  torneo.segnaChiusuraNonRegistrata.mockImplementation(async (id, referto, set, motivo) => {
+    const p = trova(id)!;
+    if (p.refertoRegistroId !== null) return { count: 0 };
+    Object.assign(p, {
+      refertoRegistroId: referto.registroId,
+      refertoUltimoSeq: referto.ultimoSeq,
+      refertoStatoChiusura: "CHIUSA_NON_REGISTRATA",
+      refertoMotivoRifiuto: motivo,
+      refertoRespinto: { set, refertista: referto.refertista },
     });
     return { count: 1 };
   });
@@ -203,27 +224,135 @@ describe("PUT /api/tablet/v1/gare/{garaId}/chiusura", () => {
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
-  it("semifinale con le finali gia' generate a mano: 400 col messaggio del servizio", async () => {
+  const MESSAGGIO_FINALI = "Non puoi modificare questo risultato: le finali sono già state generate.";
+  const MESSAGGIO_PUNTEGGIO =
+    "Il punteggio inserito non è coerente con il regolamento (al meglio dei 3 set).";
+
+  it("semifinale con le finali gia' generate: 400, la gara resta chiusa non registrata", async () => {
     secondaSemifinale();
     partite.push(partita("f", "x", "y", { fase: "FINALE_VINCENTI", tabellone: "POSIZIONI_1_4" }));
     expect(await esito(await chiama())).toEqual({
       status: 400,
       codice: "VALIDATION",
-      messaggio: "Non puoi modificare questo risultato: le finali sono già state generate.",
+      messaggio: MESSAGGIO_FINALI,
     });
     expect(torneo.aggiornaRisultatoRefertoPartitaTorneo).not.toHaveBeenCalled();
+    expect(torneo.segnaChiusuraNonRegistrata).toHaveBeenCalledWith(
+      "p-1",
+      { registroId: REGISTRO, ultimoSeq: 90, refertista: "SEGRETO-NOME" },
+      CORPO.set,
+      MESSAGGIO_FINALI
+    );
+    // Parziali e risultato della gara non si toccano; il referto respinto resta per l'Admin.
+    expect(trova("p-1")).toMatchObject({
+      set1Casa: null,
+      refertista: null,
+      refertoStatoChiusura: "CHIUSA_NON_REGISTRATA",
+      refertoMotivoRifiuto: MESSAGGIO_FINALI,
+      refertoRespinto: { set: CORPO.set, refertista: "SEGRETO-NOME" },
+    });
+  });
+
+  it("stessa chiusura ripetuta su una non registrata: 400 col messaggio salvato, nulla cambia", async () => {
+    secondaSemifinale();
+    partite.push(partita("f", "x", "y", { fase: "FINALE_VINCENTI", tabellone: "POSIZIONI_1_4" }));
+    await chiama();
+    backupConfermatoMock.mockResolvedValue(false);
+    expect(await esito(await chiama())).toEqual({
+      status: 400,
+      codice: "VALIDATION",
+      messaggio: MESSAGGIO_FINALI,
+    });
+    expect(torneo.segnaChiusuraNonRegistrata).toHaveBeenCalledTimes(1);
+    expect(torneo.aggiornaRisultatoRefertoPartitaTorneo).not.toHaveBeenCalled();
+  });
+
+  it("stessa coppia su una gara registrata a mano: 400 col messaggio salvato", async () => {
+    partite = [
+      partita("p-1", "a1", "b2", {
+        refertoRegistroId: REGISTRO,
+        refertoUltimoSeq: 90,
+        refertoStatoChiusura: "REGISTRATA_A_MANO",
+        refertoMotivoRifiuto: MESSAGGIO_PUNTEGGIO,
+      }),
+    ];
+    expect(await esito(await chiama())).toEqual({
+      status: 400,
+      codice: "VALIDATION",
+      messaggio: MESSAGGIO_PUNTEGGIO,
+    });
+  });
+
+  it.each([
+    ["CHIUSA_NON_REGISTRATA", { registroId: ALTRO }],
+    ["CHIUSA_NON_REGISTRATA", { ultimoSeq: 91 }],
+    ["REGISTRATA_A_MANO", { registroId: ALTRO }],
+  ])("altra coppia su una gara %s: 409 GARA_CHIUSA, nulla cambia", async (stato, campi) => {
+    partite = [
+      partita("p-1", "a1", "b2", {
+        refertoRegistroId: REGISTRO,
+        refertoUltimoSeq: 90,
+        refertoStatoChiusura: stato,
+        refertoMotivoRifiuto: "x",
+      }),
+    ];
+    expect(await esito(await chiama({ corpo: { ...CORPO, ...campi } }))).toMatchObject({
+      status: 409,
+      codice: "GARA_CHIUSA",
+    });
+    expect(torneo.segnaChiusuraNonRegistrata).not.toHaveBeenCalled();
+  });
+
+  it("rifiuto mentre un'altra richiesta scrive il marcatore: vale il marcatore", async () => {
+    secondaSemifinale();
+    partite.push(partita("f", "x", "y", { fase: "FINALE_VINCENTI", tabellone: "POSIZIONI_1_4" }));
+    torneo.segnaChiusuraNonRegistrata.mockImplementation(async () => {
+      Object.assign(trova("p-1")!, {
+        refertoRegistroId: ALTRO,
+        refertoUltimoSeq: 5,
+        refertoStatoChiusura: "REGISTRATA",
+      });
+      return { count: 0 };
+    });
+    expect(await esito(await chiama())).toMatchObject({ status: 409, codice: "GARA_CHIUSA" });
   });
 
   it.each([
     ["punteggio non al meglio dei 3", [{ casa: 25, ospite: 20 }, { casa: 18, ospite: 25 }]],
     ["piu' di 3 set", Array(4).fill({ casa: 25, ospite: 20 })],
-  ])("%s: 400 VALIDATION, nulla scritto", async (_caso, set) => {
+  ])("%s: 400 VALIDATION, gara chiusa non registrata senza risultato", async (_caso, set) => {
     expect(await esito(await chiama({ corpo: { ...CORPO, set } }))).toEqual({
       status: 400,
       codice: "VALIDATION",
-      messaggio: "Il punteggio inserito non è coerente con il regolamento (al meglio dei 3 set).",
+      messaggio: MESSAGGIO_PUNTEGGIO,
     });
     expect(torneo.aggiornaRisultatoRefertoPartitaTorneo).not.toHaveBeenCalled();
+    expect(trova("p-1")).toMatchObject({
+      set1Casa: null,
+      refertoStatoChiusura: "CHIUSA_NON_REGISTRATA",
+      refertoMotivoRifiuto: MESSAGGIO_PUNTEGGIO,
+    });
+  });
+
+  it("dopo il rifiuto un altro registro trova la gara chiusa (come per set e backup)", async () => {
+    await chiama({ corpo: { ...CORPO, set: Array(4).fill({ casa: 25, ospite: 20 }) } });
+    expect(await esito(await chiama({ corpo: { ...CORPO, registroId: ALTRO } }))).toMatchObject({
+      status: 409,
+      codice: "GARA_CHIUSA",
+    });
+  });
+
+  it("corpo non valido, gara inesistente, backup mancante: nulla scritto", async () => {
+    expect((await chiama({ corpo: { ...CORPO, set: "x" } })).status).toBe(400);
+    partite = [];
+    expect(await esito(await chiama())).toMatchObject({ status: 400, codice: "VALIDATION" });
+    partite = [partita("p-1", "a1", "b2")];
+    backupConfermatoMock.mockResolvedValue(false);
+    expect(await esito(await chiama({ corpo: { ...CORPO, set: Array(4).fill({ casa: 25, ospite: 20 }) } }))).toMatchObject({
+      status: 409,
+      codice: "CONFLITTO",
+    });
+    expect(torneo.segnaChiusuraNonRegistrata).not.toHaveBeenCalled();
   });
 
   it("un'altra richiesta registra nel frattempo: vale il marcatore", async () => {
