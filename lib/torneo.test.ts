@@ -1407,7 +1407,13 @@ describe("aggiornaRisultatoRefertoPartitaTorneo (story 5.2)", () => {
       where: {
         id: "partita-1",
         categoriaTorneoId: "categoria-1",
-        OR: [{ refertoRegistroId: null }, { refertoRegistroId: "reg-1" }],
+        OR: [
+          { refertoRegistroId: null },
+          {
+            refertoRegistroId: "reg-1",
+            OR: [{ refertoStatoChiusura: null }, { refertoStatoChiusura: "REGISTRATA" }],
+          },
+        ],
       },
       data: { ...dati, refertista: "Anna", refertoRegistroId: "reg-1", refertoUltimoSeq: 90, refertoStatoChiusura: "REGISTRATA" },
     });

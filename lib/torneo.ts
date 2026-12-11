@@ -432,7 +432,15 @@ export async function aggiornaRisultatoRefertoPartitaTorneo(
     where: {
       id,
       categoriaTorneoId,
-      OR: [{ refertoRegistroId: null }, { refertoRegistroId: referto.registroId }],
+      // Stesso registro ammesso solo se non e' gia' stato respinto o chiuso a
+      // mano: un ritentativo concorrente non deve sovrascrivere la non registrata.
+      OR: [
+        { refertoRegistroId: null },
+        {
+          refertoRegistroId: referto.registroId,
+          OR: [{ refertoStatoChiusura: null }, { refertoStatoChiusura: "REGISTRATA" }],
+        },
+      ],
     },
     data: {
       ...dati,
