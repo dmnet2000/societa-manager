@@ -8,7 +8,11 @@ const autorizzaMock = vi.fn();
 const salvaRisultatoSetMock = vi.fn();
 
 vi.mock("@/lib/api-tablet/gare-tablet", () => ({ autorizzaGaraTablet: autorizzaMock }));
-vi.mock("@/lib/referto-in-corso", () => ({ salvaRisultatoSet: salvaRisultatoSetMock }));
+const garaRegistrataMock = vi.fn();
+vi.mock("@/lib/referto-in-corso", () => ({
+  salvaRisultatoSet: salvaRisultatoSetMock,
+  garaRegistrata: garaRegistrataMock,
+}));
 
 const { PUT } = await import("./route");
 
@@ -92,6 +96,17 @@ describe("PUT /api/tablet/v1/gare/{garaId}/risultati-set/{numeroSet}", () => {
     expect((await chiama({ corpo: { ...CORPO, casa: -1 } })).status).toBe(400);
     expect((await chiama({ corpo: { ...CORPO, registroId: "x" } })).status).toBe(400);
     expect(salvaRisultatoSetMock).not.toHaveBeenCalled();
+  });
+
+  it("409 GARA_CHIUSA su una gara registrata, solo dopo la validazione del corpo", async () => {
+    garaRegistrataMock.mockResolvedValue(true);
+    const risposta = await chiama();
+    expect(risposta.status).toBe(409);
+    expect((await risposta.json()).error.code).toBe("GARA_CHIUSA");
+    expect(salvaRisultatoSetMock).not.toHaveBeenCalled();
+    const nonValido = await chiama({ corpo: { ...CORPO, casa: -1 } });
+    expect(nonValido.status).toBe(400);
+    expect((await nonValido.json()).error.code).toBe("VALIDATION");
   });
 
   it("500 INTERNAL su errore inatteso, senza dettagli", async () => {

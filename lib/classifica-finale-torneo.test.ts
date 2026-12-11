@@ -50,6 +50,8 @@ function partita(
     // invariato per questi test scritti prima della Story 20.34
     // (calcolaClassificaFinale continua a non guardare questo campo).
     refertista: null,
+    refertoRegistroId: null,
+    refertoUltimoSeq: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

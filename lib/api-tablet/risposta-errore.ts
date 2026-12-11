@@ -23,6 +23,11 @@ export function erroreInternoTablet(): NextResponse<ErroreApi> {
   return rispostaErroreTablet("INTERNAL", "Errore del server. Riprova.", 500);
 }
 
+// 409 della gara gia' registrata dal referto firmato (story 5.2).
+export function rispostaGaraChiusa(): NextResponse<ErroreApi> {
+  return rispostaErroreTablet("GARA_CHIUSA", "La gara è già chiusa sul server.", 409);
+}
+
 // 403 delle rose negate dalle RLS: stesso testo e stesso log in tutta l'API.
 export function rispostaRoseNonConsentite(): NextResponse<ErroreApi> {
   console.warn("api-tablet FORBIDDEN motivo=ROSE_RLS");

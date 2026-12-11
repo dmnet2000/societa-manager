@@ -9,7 +9,12 @@ const salvaBackupMock = vi.fn();
 const leggiBackupMock = vi.fn();
 
 vi.mock("@/lib/api-tablet/gare-tablet", () => ({ autorizzaGaraTablet: autorizzaMock }));
-vi.mock("@/lib/referto-in-corso", () => ({ salvaBackup: salvaBackupMock, leggiBackup: leggiBackupMock }));
+const garaRegistrataMock = vi.fn();
+vi.mock("@/lib/referto-in-corso", () => ({
+  salvaBackup: salvaBackupMock,
+  leggiBackup: leggiBackupMock,
+  garaRegistrata: garaRegistrataMock,
+}));
 
 const { PUT, GET } = await import("./route");
 
@@ -105,6 +110,27 @@ describe("PUT /api/tablet/v1/gare/{garaId}/backup", () => {
     const risposta = await chiamaPut();
     expect(risposta.status).toBe(400);
     expect((await risposta.json()).error.code).toBe("VALIDATION");
+  });
+
+  it("409 GARA_CHIUSA su una gara registrata, solo dopo la validazione del corpo", async () => {
+    garaRegistrataMock.mockResolvedValue(true);
+    const risposta = await chiamaPut();
+    expect(risposta.status).toBe(409);
+    expect((await risposta.json()).error.code).toBe("GARA_CHIUSA");
+    expect(garaRegistrataMock).toHaveBeenCalledWith("p-1");
+    expect(salvaBackupMock).not.toHaveBeenCalled();
+    const nonValido = await chiamaPut({ corpo: { ...CORPO, hash: "x" } });
+    expect(nonValido.status).toBe(400);
+    expect((await nonValido.json()).error.code).toBe("VALIDATION");
+  });
+
+  it("GET invariata su una gara registrata", async () => {
+    garaRegistrataMock.mockResolvedValue(true);
+    leggiBackupMock.mockResolvedValue(null);
+    const request = new Request("https://example.test/api/tablet/v1/gare/p-1/backup?epoca=2", {
+      headers: { authorization: "Bearer a.b.c", [HEADER_VERSIONE_APP]: "1" },
+    });
+    expect((await GET(request, PARAMS)).status).toBe(200);
   });
 
   it("409 CONFLITTO con un altro registro nella stessa epoca", async () => {

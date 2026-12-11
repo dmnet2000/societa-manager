@@ -6,9 +6,14 @@ import { DatabaseSync } from "node:sqlite";
 vi.mock("server-only", () => ({}));
 
 const queryRawMock = vi.fn();
-vi.mock("@/lib/prisma", () => ({ prisma: { $queryRaw: queryRawMock } }));
+const findUniqueMock = vi.fn();
+vi.mock("@/lib/prisma", () => ({
+  prisma: { $queryRaw: queryRawMock, partitaTorneo: { findUnique: findUniqueMock } },
+}));
 
-const { salvaRisultatoSet, salvaBackup, leggiBackup } = await import("./referto-in-corso");
+const { salvaRisultatoSet, salvaBackup, leggiBackup, garaRegistrata, backupConfermato } = await import(
+  "./referto-in-corso"
+);
 
 const RICHIESTA = {
   registroId: "123e4567-e89b-42d3-a456-426614174000",
@@ -175,5 +180,35 @@ describe("leggiBackup", () => {
       hash: "h",
       blob: "b",
     });
+  });
+});
+
+describe("garaRegistrata (story 5.2)", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([
+    ["senza marcatore", { refertoRegistroId: null }, false],
+    ["con il marcatore", { refertoRegistroId: "r" }, true],
+    ["partita inesistente", null, false],
+  ])("%s", async (_caso, riga, attesa) => {
+    findUniqueMock.mockResolvedValue(riga);
+    await expect(garaRegistrata("p-1")).resolves.toBe(attesa);
+    expect(findUniqueMock).toHaveBeenCalledWith({ where: { id: "p-1" }, select: { refertoRegistroId: true } });
+  });
+});
+
+describe("backupConfermato (story 5.2)", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it.each([
+    ["stesso registro, epoca e seq", { registroId: "r", epoca: 2, ultimoSeq: 10 }, true],
+    ["altro registro", { registroId: "altro", epoca: 2, ultimoSeq: 10 }, false],
+    ["altra epoca", { registroId: "r", epoca: 1, ultimoSeq: 10 }, false],
+    ["seq indietro", { registroId: "r", epoca: 2, ultimoSeq: 9 }, false],
+    ["seq avanti", { registroId: "r", epoca: 2, ultimoSeq: 11 }, false],
+    ["nessun backup", undefined, false],
+  ])("%s", async (_caso, riga, attesa) => {
+    queryRawMock.mockResolvedValueOnce(riga === undefined ? [] : [riga]);
+    await expect(backupConfermato("p-1", 2, "r", 10)).resolves.toBe(attesa);
   });
 });

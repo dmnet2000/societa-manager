@@ -6,9 +6,10 @@ import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richies
 import {
   erroreInternoTablet,
   rispostaErroreTablet,
+  rispostaGaraChiusa,
   rispostaJsonTablet,
 } from "@/lib/api-tablet/risposta-errore";
-import { salvaRisultatoSet } from "@/lib/referto-in-corso";
+import { garaRegistrata, salvaRisultatoSet } from "@/lib/referto-in-corso";
 
 // PUT /api/tablet/v1/gare/{garaId}/risultati-set/{numeroSet}?epoca=N: salva il
 // risultato di un set chiuso nel referto in corso (AD-7, AD-8, AD-11). Upsert
@@ -35,6 +36,8 @@ export async function PUT(
   }
 
   try {
+    // Story 5.2: gara registrata dal referto, controllo dopo il corpo.
+    if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const riga = await salvaRisultatoSet(garaId, epoca, numeroSet, richiesta);
     const corpo: RispostaRisultatoSet = riga;
     return rispostaJsonTablet(corpo);

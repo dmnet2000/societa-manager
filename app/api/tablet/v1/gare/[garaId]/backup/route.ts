@@ -6,9 +6,10 @@ import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richies
 import {
   erroreInternoTablet,
   rispostaErroreTablet,
+  rispostaGaraChiusa,
   rispostaJsonTablet,
 } from "@/lib/api-tablet/risposta-errore";
-import { leggiBackup, salvaBackup } from "@/lib/referto-in-corso";
+import { garaRegistrata, leggiBackup, salvaBackup } from "@/lib/referto-in-corso";
 
 // PUT /api/tablet/v1/gare/{garaId}/backup?epoca=N: salva il backup opaco del
 // registro degli eventi (AD-7, AD-11, AD-15). Il blob non si interpreta e non
@@ -27,6 +28,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
   }
 
   try {
+    // Story 5.2: gara registrata dal referto, controllo dopo il corpo.
+    if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const esito = await salvaBackup(garaId, epoca, richiesta);
     if (esito.esito === "hash-errato") {
       return rispostaErroreTablet("VALIDATION", "Il codice di controllo del backup non coincide.", 400);

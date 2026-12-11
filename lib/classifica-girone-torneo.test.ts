@@ -52,6 +52,8 @@ function partita(
     // invariato per questi test scritti prima della Story 20.34
     // (calcolaClassificaGirone continua a non guardare questo campo).
     refertista: null,
+    refertoRegistroId: null,
+    refertoUltimoSeq: null,
     createdAt: new Date("2026-08-01T00:00:00Z"),
     updatedAt: new Date("2026-08-01T00:00:00Z"),
   };
