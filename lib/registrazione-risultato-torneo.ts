@@ -7,6 +7,7 @@ import {
   elencaPartiteTorneo,
   aggiornaRisultatoPartitaTorneo,
   aggiornaRisultatoRefertoPartitaTorneo,
+  segnaRegistrataAMano,
   trovaPartitaTorneoPerId,
   assegnaSlotPartitaTorneo,
   elencaSlotTorneoLiberi,
@@ -430,6 +431,9 @@ export async function registraRisultatoPartitaTorneo({
       error: { code: "VALIDATION", message: "Incontro non trovato in questa Categoria." },
     };
   }
+  // Story 5.3: il form su una gara respinta dal referto la porta a "registrata a
+  // mano" (updateMany condizionata allo stato: altrove non scrive nulla).
+  if (!referto) await segnaRegistrataAMano(id);
 
   // spec-20-4: side-effect di generazione automatica delle finali - SOLO se
   // la partita appena salvata e' davvero una semifinale.

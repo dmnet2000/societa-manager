@@ -53,6 +53,7 @@ describe("GET /api/tablet/v1/gare", () => {
       data: null,
       ora: null,
       luogo: null,
+      chiusura: null,
     };
     autenticaTabletMock.mockResolvedValue({ ok: true, utente: { id: "u-1" }, utenteId: "ut-1" });
     elencaGareTabletMock.mockResolvedValue([gara]);

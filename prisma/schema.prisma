@@ -89,6 +89,13 @@ model PrecaricamentoRuolo {
   @@map("precaricamento_ruoli")
 }
 
+// Referto elettronico, story 5.3: come e' chiusa una gara dal referto firmato.
+enum StatoChiusuraReferto {
+  REGISTRATA
+  CHIUSA_NON_REGISTRATA
+  REGISTRATA_A_MANO
+}
+
 enum Sesso {
   M
   F
@@ -1264,6 +1271,14 @@ model PartitaTorneo {
   // non e' chiusa dal referto. Scritto nella stessa istruzione del risultato.
   refertoRegistroId  String?
   refertoUltimoSeq   Int?
+  // Story 5.3 (AD-9, AD-18): stato della chiusura. REGISTRATA = risultato scritto
+  // dal referto; CHIUSA_NON_REGISTRATA = il sito ha respinto il referto firmato
+  // (motivo e parziali respinti qui sotto, per l'Admin); REGISTRATA_A_MANO = il
+  // risultato e' stato inserito a mano. null = gara non chiusa dal referto.
+  refertoStatoChiusura StatoChiusuraReferto?
+  refertoMotivoRifiuto String?
+  // { set, refertista } del referto respinto: il server non legge il blob (AD-7).
+  refertoRespinto      Json?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   // Referto elettronico, story 2.5 (AD-2): tablet assegnato e sua epoca -
