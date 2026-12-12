@@ -262,6 +262,13 @@
     .story-row { flex-wrap: wrap; }
     .story-name { flex-basis: 100%; order: 3; }
   }
+
+  details.epic > summary { list-style: none; cursor: pointer; }
+  details.epic > summary::-webkit-details-marker { display: none; }
+  .link-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; margin: 0 0 1.5rem; box-shadow: var(--shadow); }
+  .link-box h3 { margin: 0 0 .4rem; font-size: 1rem; }
+  .link-box p { margin: .25rem 0; color: var(--text-muted); font-size: .9rem; }
+  .link-box a { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -270,145 +277,109 @@
   <header class="page-header">
     <p class="eyebrow">Società Manager — Gestione Settore Volley</p>
     <h1>Stato avanzamento del progetto</h1>
-    <p class="meta">Aggiornato al 23 luglio 2026 — fonte: <code>sprint-status.yaml</code> e story file in <code>_bmad-output/implementation-artifacts/</code></p>
+    <p class="meta">Aggiornato all'11 dicembre 2026 — fonte: <code>sprint-status.yaml</code> in <code>_bmad-output/implementation-artifacts/</code></p>
   </header>
+
+  <div class="link-box">
+    <h3>Progetto collegato: Referto elettronico tornei (tablet)</h3>
+    <p>L'app tablet vive nel repo <code>referto-tornei</code> e usa l'API tablet di questo progetto. Stato dettagliato, per epic e story, con tempi di sviluppo: <a href="../../referto-tornei/docs/stato-avanzamento.html">stato avanzamento referto</a>.</p>
+    <p>Lato Società Manager il referto ha prodotto: ruolo TABLET e utenti tablet, assegnazione gare, API rose/parametri/risultati/backup, servizio condiviso di registrazione del risultato (5.1) e API di chiusura della gara (5.2, PR #30, migrazione applicata in produzione l'11/12).</p>
+  </div>
 
   <div class="overall-bar-wrap">
     <div class="bar-label">
       <span>Avanzamento complessivo storie</span>
-      <strong>32 / 39 completate (82%)</strong>
+      <strong>204 / 218 completate (94%)</strong>
     </div>
-    <div class="bar-track"><div class="bar-fill" style="width:82%"></div></div>
+    <div class="bar-track"><div class="bar-fill" style="width:94%"></div></div>
   </div>
 
   <div class="summary-grid">
-    <div class="summary-card done">
-      <div class="value">7 / 8</div>
-      <div class="label">Epic completati</div>
-    </div>
-    <div class="summary-card done">
-      <div class="value">32</div>
-      <div class="label">Storie completate</div>
-    </div>
-    <div class="summary-card progress">
-      <div class="value">0</div>
-      <div class="label">Storie in lavorazione</div>
-    </div>
-    <div class="summary-card backlog">
-      <div class="value">7</div>
-      <div class="label">Storie in backlog</div>
-    </div>
+    <div class="summary-card done"><div class="value">20 / 26</div><div class="label">Epic completati</div></div>
+    <div class="summary-card done"><div class="value">204</div><div class="label">Storie completate</div></div>
+    <div class="summary-card progress"><div class="value">0</div><div class="label">Storie in lavorazione</div></div>
+    <div class="summary-card backlog"><div class="value">14</div><div class="label">Storie in backlog</div></div>
   </div>
 
   <h2 class="section-title">Dettaglio per Epic</h2>
+  <p class="meta">Gli epic completati sono chiusi: clicca per aprirli.</p>
 
-  <!-- Epic 1 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 1</span>Accesso, Popolamento e Iscrizioni</span>
-      <span class="badge done">Completato</span>
-    </div>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 1</span>Accesso, Popolamento e Iscrizioni</span><span class="badge done">Completato</span></summary>
     <div class="epic-progress-text">8 / 8 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
       <div class="story-row"><span class="story-num">1.1</span><span class="story-name">Registrazione e login per ruolo</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">1.2</span><span class="story-name">Gestione utenti e ruoli — Admin</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">1.3</span><span class="story-name">Import archivio Atlete da export federale</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">1.4</span><span class="story-name">Precaricamento Allenatori</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">1.5</span><span class="story-name">Aggancio Genitore-Atleta in registrazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">1.2</span><span class="story-name">Gestione utenti e ruoli admin</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">1.3</span><span class="story-name">Import archivio atlete da export federale</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">1.4</span><span class="story-name">Precaricamento allenatori</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">1.5</span><span class="story-name">Aggancio genitore atleta in registrazione</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">1.6</span><span class="story-name">Conferma iscrizione</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">1.7</span><span class="story-name">Merge certificato in import</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">1.8</span><span class="story-name">Riporto Under 13 nel rollover</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">1.8</span><span class="story-name">Riporto under 13 nel rollover</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 2 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 2</span>Palestre, Gruppi e Orari</span>
-      <span class="badge done">Completato</span>
-    </div>
-    <div class="epic-progress-text">8 / 8 storie completate</div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 2</span>Palestre, Gruppi e Orari</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">9 / 9 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
-      <div class="story-row"><span class="story-num">2.1</span><span class="story-name">Anagrafica Palestre e Campi</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.2</span><span class="story-name">Creazione Gruppi</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.3</span><span class="story-name">Assegnazione Allenatori a Gruppo</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.4</span><span class="story-name">Assegnazione Atlete a Gruppo</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.5</span><span class="story-name">Caricamento Slot</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.6</span><span class="story-name">Vista orario personale — Allenatore</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.7</span><span class="story-name">Vista orario personale — Atleta</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">2.8</span><span class="story-name">Vista orari trasversale — Segreteria</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.1</span><span class="story-name">Anagrafica palestre e campi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.2</span><span class="story-name">Creazione gruppi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.3</span><span class="story-name">Assegnazione allenatori a gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.4</span><span class="story-name">Assegnazione atlete a gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.5</span><span class="story-name">Caricamento slot</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.6</span><span class="story-name">Vista orario personale allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.7</span><span class="story-name">Vista orario personale atleta</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.8</span><span class="story-name">Vista orari trasversale segreteria</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">2.12</span><span class="story-name">Gruppi segreteria sezioni per gruppo</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 3 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 3</span>Presenze</span>
-      <span class="badge done">Completato</span>
-    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 3</span>Presenze</span><span class="badge done">Completato</span></summary>
     <div class="epic-progress-text">3 / 3 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
       <div class="story-row"><span class="story-num">3.1</span><span class="story-name">Registrazione presenze</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">3.2</span><span class="story-name">Storico presenze per Atleta</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">3.3</span><span class="story-name">Storico presenze con trend/percentuale</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">3.2</span><span class="story-name">Storico presenze per atleta</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">3.3</span><span class="story-name">Storico presenze con trend percentuale</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 7 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 7</span>Configurazione Applicazione <span class="story-note">(inserito fuori sequenza il 18/07 per sbloccare la Story 4.3)</span></span>
-      <span class="badge done">Completato</span>
-    </div>
-    <div class="epic-progress-text">2 / 2 storie completate</div>
-    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
-    <div class="story-list">
-      <div class="story-row"><span class="story-num">7.1</span><span class="story-name">Configurazione SMTP</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">7.2</span><span class="story-name">Configurazione logo applicazione</span><span class="badge done">Done</span></div>
-    </div>
-  </section>
-
-  <!-- Epic 4 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 4</span>Compliance Visite Mediche</span>
-      <span class="badge done">Completato</span>
-    </div>
-    <div class="epic-progress-text">6 / 6 storie completate</div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 4</span>Compliance Visite Mediche</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">7 / 7 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
       <div class="story-row"><span class="story-num">4.1</span><span class="story-name">Upload certificato medico</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">4.2</span><span class="story-name">Notifica automatica upload</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">4.3</span><span class="story-name">Mail automatica alla Segreteria</span><span class="badge done">Done</span></div>
-      <div class="story-row"><span class="story-num">4.4</span><span class="story-name">Conferma/validazione certificato</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">4.3</span><span class="story-name">Mail automatica alla segreteria</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">4.4</span><span class="story-name">Conferma validazione certificato</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">4.5</span><span class="story-name">Alert scadenza non bloccante</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">4.6</span><span class="story-name">Promemoria scadenza</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">4.7</span><span class="story-name">Notifica email admin nuovo certificato</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 5 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 5</span>Vista Dirigente e Amministrazione Avanzata</span>
-      <span class="badge done">Completato</span>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 7</span>Configurazione Applicazione</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">3 / 3 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">7.1</span><span class="story-name">Configurazione smtp</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">7.2</span><span class="story-name">Configurazione logo applicazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">7.3</span><span class="story-name">Favicon logo reale</span><span class="badge done">Done</span></div>
     </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 5</span>Vista Dirigente e Amministrazione Avanzata</span><span class="badge done">Completato</span></summary>
     <div class="epic-progress-text">2 / 2 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
-      <div class="story-row"><span class="story-num">5.1</span><span class="story-name">Vista d'insieme Dirigente</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">5.1</span><span class="story-name">Vista d insieme dirigente</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">5.2</span><span class="story-name">Permessi granulari su dati sanitari</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 6 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 6</span>Dati Atleta e Miglioramenti</span>
-      <span class="badge done">Completato</span>
-    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 6</span>Dati Atleta e Miglioramenti</span><span class="badge done">Completato</span></summary>
     <div class="epic-progress-text">3 / 3 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
     <div class="story-list">
@@ -416,35 +387,325 @@
       <div class="story-row"><span class="story-num">6.2</span><span class="story-name">Grafico progresso test fisici</span><span class="badge done">Done</span></div>
       <div class="story-row"><span class="story-num">6.3</span><span class="story-name">Wizard nuova stagione</span><span class="badge done">Done</span></div>
     </div>
-  </section>
-
-  <!-- Epic 8 -->
-  <section class="epic">
-    <div class="epic-head">
-      <span class="epic-title"><span class="epic-num">Epic 8</span>Applicazione del Design System <span class="story-note">(inserito il 23/07 — correzione di rotta, vedi sprint-change-proposal-2026-07-23.md)</span></span>
-      <span class="badge backlog">Backlog</span>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 8</span>Applicazione del Design System</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">7 / 7 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">8.1</span><span class="story-name">Layout globale e barra di navigazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.2</span><span class="story-name">Onboarding e autenticazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.3</span><span class="story-name">Orari e palestre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.4</span><span class="story-name">Presenze</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.5</span><span class="story-name">Certificati medici</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.6</span><span class="story-name">Gruppi dati atleta e iscrizioni</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">8.7</span><span class="story-name">Amministrazione configurazione e pagine condivise</span><span class="badge done">Done</span></div>
     </div>
-    <div class="epic-progress-text">0 / 7 storie completate</div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 9</span>Miglioramenti Post-Rilascio</span><span class="badge progress">In corso</span></summary>
+    <div class="epic-progress-text">48 / 48 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--progress)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">9.1</span><span class="story-name">Pulsante di logoff</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.2</span><span class="story-name">Navigazione responsive hamburger e barra laterale</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.3</span><span class="story-name">Riquadro larghezza massima pagine form</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.4</span><span class="story-name">Menu profilo con logoff e modifica password</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.5</span><span class="story-name">Campo cognome per allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.6</span><span class="story-name">Geolocalizzazione palestre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.7</span><span class="story-name">Barra laterale ancora visibile dopo il logoff</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.8</span><span class="story-name">Durata della sessione di login</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.9</span><span class="story-name">Gestione allenatori precaricati</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.10</span><span class="story-name">Voce navigazione attiva non aggiornata</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.11</span><span class="story-name">Recupero password</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.12</span><span class="story-name">Upload foto profilo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.13</span><span class="story-name">Modifica e cancellazione slot</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.14</span><span class="story-name">Rimozione atleta da gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.15</span><span class="story-name">Assegnazione atlete da allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.16</span><span class="story-name">Parametri standard dati fisici</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.17</span><span class="story-name">Griglia mensile presenze per gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.18</span><span class="story-name">Creazione nuova atleta da allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.19</span><span class="story-name">Badge certificato in scadenza</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.20</span><span class="story-name">Data certificato in fase di caricamento</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.21</span><span class="story-name">Atleta in piu gruppi investigazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.22</span><span class="story-name">Precaricamento allenatori solo admin</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.23</span><span class="story-name">Colore semantico certificati confermati</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.24</span><span class="story-name">Menu impostazioni smtp logo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.25</span><span class="story-name">Ordinamento stato confermati</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.26</span><span class="story-name">Vista insieme allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.27</span><span class="story-name">Modifica date certificato confermato</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.28</span><span class="story-name">Aggiunta atleta anche da admin</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.29</span><span class="story-name">Menu laterale fisso durante scroll</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.30</span><span class="story-name">Interfaccia compatta precaricamento allenatori</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.31</span><span class="story-name">Email segreteria configurabile</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.32</span><span class="story-name">Rimuovere allenatore da gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.33</span><span class="story-name">Atlete riga separata gruppi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.34</span><span class="story-name">Data scadenza certificato elenco atlete</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.35</span><span class="story-name">Numero maglia atleta stagione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.36</span><span class="story-name">Sanificazione maiuscolo nuova atleta</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.37</span><span class="story-name">Modifica nome categoria gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.38</span><span class="story-name">Correzione email utente non confermato</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.39</span><span class="story-name">Normalizzazione maiuscolo atlete esistenti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.40</span><span class="story-name">Vista compatta admin utenti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.41</span><span class="story-name">Precaricamento email segreteria dirigente</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.42</span><span class="story-name">Logoff torna alla home pubblica</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.43</span><span class="story-name">Rimozione atlete non piu in societa</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.44</span><span class="story-name">Partite settimana in evidenza home</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.45</span><span class="story-name">Modifica dati anagrafici atleta</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.46</span><span class="story-name">Ordinamento conferma iscrizioni</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.47</span><span class="story-name">Ordinamento conferma tesseramenti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">9.48</span><span class="story-name">Tesseramento in conferma certificati</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 10</span>Gestione Partite e Campionati</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">12 / 12 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">10.1</span><span class="story-name">Creazione campionato per un gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.2</span><span class="story-name">Import excel partite campionato</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.3</span><span class="story-name">Vista partite settimana per settimana</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.4</span><span class="story-name">Modifica singola partita</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.5</span><span class="story-name">Vista partite atleta e genitore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.6</span><span class="story-name">Cancellazione partita o campionato</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.7</span><span class="story-name">Campionato un solo gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.8</span><span class="story-name">Modifica campionato link fipav</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.9</span><span class="story-name">Raggruppamento partite per gruppo a scomparsa</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.10</span><span class="story-name">Sincronizzazione calendario fipav fattibilita</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.11</span><span class="story-name">Sincronizzazione partite campionato fipav</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">10.12</span><span class="story-name">Sincronizzazione fipav cron</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 11</span>Bug di Produzione</span><span class="badge progress">In corso</span></summary>
+    <div class="epic-progress-text">5 / 6 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:83%; background:var(--progress)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">11.1</span><span class="story-name">Errore precaricamento allenatore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">11.2</span><span class="story-name">Errore 500 pagina palestre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">11.3</span><span class="story-name">Invalid login invio email</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">11.4</span><span class="story-name">Registrazione safari ios</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">11.5</span><span class="story-name">Errore console widget facebook</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">11.6</span><span class="story-name">Elenco file bucket pubblici</span><span class="badge backlog">Backlog</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 12</span>Permessi Configurabili da Admin</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">4 / 4 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">12.1</span><span class="story-name">Entita permessi e pagina admin</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">12.2</span><span class="story-name">Helper lettura permessi con cache</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">12.3</span><span class="story-name">Integrazione route guard</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">12.4</span><span class="story-name">Poc precaricamento allenatori</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 13</span>Conferma Tesseramento</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">1 / 1 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">13.1</span><span class="story-name">Conferma tesseramento</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 14</span>Installabilità PWA</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">2 / 2 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">14.1</span><span class="story-name">Manifest e icone pwa</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">14.2</span><span class="story-name">Service worker offline e aggiornamento</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 15</span>Riorganizzazione Grafica — Navigazione e Slot</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">5 / 5 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">15.1</span><span class="story-name">Infrastruttura sotto menu navigazione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">15.2</span><span class="story-name">Menu orari palestre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">15.3</span><span class="story-name">Menu atleti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">15.4</span><span class="story-name">Sezione accounting</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">15.5</span><span class="story-name">Redesign pagina slot</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 16</span>Sponsor e Convenzioni</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">3 / 3 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">16.1</span><span class="story-name">Sponsor modello dati gestione</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">16.2</span><span class="story-name">Sponsor vetrina voucher</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">16.3</span><span class="story-name">Banner sponsor homepage</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 17</span>Guida in-app e help contestuale</span><span class="badge progress">In corso</span></summary>
+    <div class="epic-progress-text">2 / 2 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--progress)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">17.1</span><span class="story-name">Guida infrastruttura e pilota</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">17.2</span><span class="story-name">Guida estensione completa</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 18</span>Sito pubblico Settore Volley</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">37 / 37 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">18.1</span><span class="story-name">Migrazione dashboard app e home pubblica</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.2</span><span class="story-name">Sponsor pubblico home</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.3</span><span class="story-name">Partite settimana home</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.4</span><span class="story-name">Foto squadra gruppo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.5</span><span class="story-name">Post social home</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.6</span><span class="story-name">Consenso cookie</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.7</span><span class="story-name">Menu navigazione multi pagina</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.8</span><span class="story-name">Pagina squadre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.9</span><span class="story-name">Pagina calendario</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.10</span><span class="story-name">Pagina staff</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.11</span><span class="story-name">Pagina contatti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.12</span><span class="story-name">Restyling poster sportivo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.13</span><span class="story-name">Carosello facebook</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.14</span><span class="story-name">Foto sfondo hero</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.15</span><span class="story-name">Rimuovere nero design</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.16</span><span class="story-name">Applicare colore partite</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.17</span><span class="story-name">Rimuovere preferenze cookie persistenti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.18</span><span class="story-name">Menu navigazione mobile due righe</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.19</span><span class="story-name">Titolo hero separato blocco facebook stretto</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.20</span><span class="story-name">Logo polisportiva footer</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.21</span><span class="story-name">Favicon titolo tab browser</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.22</span><span class="story-name">Foto allenatore staff</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.23</span><span class="story-name">Header mobile didascalia facebook</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.24</span><span class="story-name">Squadre pubblica atlete numero blocchi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.25</span><span class="story-name">Contenuto centrato squadre pubblica</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.26</span><span class="story-name">Bug accesstoken null configurazione facebook</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.27</span><span class="story-name">Scheda gruppo larghezza tripla</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.28</span><span class="story-name">Footer riga allineata</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.29</span><span class="story-name">Link instagram configurabile</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.30</span><span class="story-name">Icone social ufficiali</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.31</span><span class="story-name">Calendario card larghezza testo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.32</span><span class="story-name">Calendario vista mensile google style</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.33</span><span class="story-name">Risultati classifiche live fipav home</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.34</span><span class="story-name">Pagina classifiche dedicata</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.35</span><span class="story-name">Riga partita match week</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.36</span><span class="story-name">Classifiche match week</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">18.37</span><span class="story-name">Squadre match week</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 19</span>Ruolo Site Manager per la gestione del sito pubblico</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">15 / 15 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">19.1</span><span class="story-name">Ruolo site manager contatti pubblici</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.2</span><span class="story-name">Site manager logo nome settore</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.3</span><span class="story-name">Site manager sponsor</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.4</span><span class="story-name">Site manager foto squadra</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.5</span><span class="story-name">Site manager url facebook</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.6</span><span class="story-name">Modello dati menu pubblico</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.7</span><span class="story-name">Ui gestione menu pubblico</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.8</span><span class="story-name">Menu pubblico dinamico</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.9</span><span class="story-name">Pagine pubbliche modello dati</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.10</span><span class="story-name">Editor pagine pubbliche</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.11</span><span class="story-name">Site manager foto hero</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.12</span><span class="story-name">Staff descrizione ruoli aggiuntivi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.13</span><span class="story-name">Editor allineamento dimensioni</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.14</span><span class="story-name">Editor blocchi pagine pubbliche</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">19.15</span><span class="story-name">Ordinamento squadre pubblica</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 20</span>Torneo Memorial</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">19 / 19 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">20.1</span><span class="story-name">Edizione categorie torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.2</span><span class="story-name">Squadre partecipanti gironi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.3</span><span class="story-name">Risultati classifica gironi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.4</span><span class="story-name">Tabellone semifinali finali</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.5</span><span class="story-name">Immagine sfondo torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.6</span><span class="story-name">Sezione pubblica torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.7</span><span class="story-name">Nome edizione torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.8</span><span class="story-name">Cancellazione partite categoria</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.9</span><span class="story-name">Slot orari palestre torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.10</span><span class="story-name">Layout pubblico torneo allineamento</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.11</span><span class="story-name">Numero progressivo gare torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.12</span><span class="story-name">Slot girone tutte palestre</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.13</span><span class="story-name">Nome settimane torneo</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.14</span><span class="story-name">Contenuti centrati torneo pubblico</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.15</span><span class="story-name">Vista tabellare squadre gironi</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.16</span><span class="story-name">Quoziente set punti classifica girone</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.17</span><span class="story-name">Sfondo torneo e ordinamento slot</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.18</span><span class="story-name">Campi palestre generazione blocco slot</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">20.19</span><span class="story-name">Vista tabellare tutti incontri torneo</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 21</span>Ottimizzazione database</span><span class="badge progress">In corso</span></summary>
+    <div class="epic-progress-text">1 / 1 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--progress)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">21.1</span><span class="story-name">Indice atleta nome</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 22</span>Statistiche sito pubblico</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">1 / 1 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">22.1</span><span class="story-name">Cloudflare web analytics</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 26</span>Tesseramento multi-Federazione</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">2 / 2 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">26.1</span><span class="story-name">Configurazione federazioni</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">26.2</span><span class="story-name">Tesseramento per federazione tabella unica</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 27</span>Iscrizione online tramite portale</span><span class="badge progress">In corso</span></summary>
+    <div class="epic-progress-text">1 / 6 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:17%; background:var(--progress)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">27.1</span><span class="story-name">Anagrafica cittadinanza genitori tutori</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">27.2</span><span class="story-name">Modulo iscrizione pdf precompilato</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">27.3</span><span class="story-name">Domanda iscrizione online nuova stagione</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">27.4</span><span class="story-name">Caricamento modulo firmato</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">27.5</span><span class="story-name">Verifica domanda segreteria</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">27.6</span><span class="story-name">Nuovo atleta in registrazione</span><span class="badge backlog">Backlog</span></div>
+    </div>
+  </details>
+  <details class="epic">
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 28</span>Export dati Certificati, Iscrizioni, Tesseramenti</span><span class="badge done">Completato</span></summary>
+    <div class="epic-progress-text">4 / 4 storie completate</div>
+    <div class="epic-bar-track"><div class="epic-bar-fill" style="width:100%; background:var(--done)"></div></div>
+    <div class="story-list">
+      <div class="story-row"><span class="story-num">28.1</span><span class="story-name">Export certificati writer excel</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">28.2</span><span class="story-name">Export iscrizioni</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">28.3</span><span class="story-name">Export tesseramenti</span><span class="badge done">Done</span></div>
+      <div class="story-row"><span class="story-num">28.4</span><span class="story-name">Export complessivo admin</span><span class="badge done">Done</span></div>
+    </div>
+  </details>
+  <details class="epic" open>
+    <summary class="epic-head"><span class="epic-title"><span class="epic-num">Epic 29</span>Torneo - Form di iscrizione squadre e gestione pasti</span><span class="badge backlog">Backlog</span></summary>
+    <div class="epic-progress-text">0 / 8 storie completate</div>
     <div class="epic-bar-track"><div class="epic-bar-fill" style="width:0%; background:var(--backlog)"></div></div>
     <div class="story-list">
-      <div class="story-row"><span class="story-num">8.1</span><span class="story-name">Layout Globale e Barra di Navigazione</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.2</span><span class="story-name">Onboarding e Autenticazione</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.3</span><span class="story-name">Orari e Palestre</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.4</span><span class="story-name">Presenze</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.5</span><span class="story-name">Certificati Medici</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.6</span><span class="story-name">Gruppi, Dati Atleta e Iscrizioni</span><span class="badge backlog">Backlog</span></div>
-      <div class="story-row"><span class="story-num">8.7</span><span class="story-name">Amministrazione, Configurazione e Pagine Condivise</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.1</span><span class="story-name">Apertura iscrizioni edizione</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.2</span><span class="story-name">Configurazione pasti edizione</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.3</span><span class="story-name">Form pubblico iscrizione squadre</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.4</span><span class="story-name">Prenotazione pasti form</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.5</span><span class="story-name">Gestione richieste iscrizione</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.6</span><span class="story-name">Modifica iscrizione referente</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.7</span><span class="story-name">Riepilogo pasti cucina</span><span class="badge backlog">Backlog</span></div>
+      <div class="story-row"><span class="story-num">29.8</span><span class="story-name">Riepilogo economico pagamenti</span><span class="badge backlog">Backlog</span></div>
     </div>
-  </section>
+  </details>
 
-  <div class="callout">
-    <strong>Prossimo passo:</strong> Epic 1-7 completati (32/32 storie originarie). Il sistema di design (`DESIGN.md`/`EXPERIENCE.md`) era stato applicato solo alle pagine costruite da Epic 5 in poi — il nuovo Epic 8 lo retrofitta. Story 8.1 (fondativa: nessuna barra di navigazione esiste ancora in nessuna pagina, scoperta durante la pianificazione) precede le 6 storie di restyle per gruppo di pagine. Nessuna storia attualmente in lavorazione; prossima da avviare: Story 8.1 (Layout Globale e Barra di Navigazione).
-  </div>
-
-  <footer>
-    Generato a partire da <code>_bmad-output/implementation-artifacts/sprint-status.yaml</code> ed <code>epics.md</code>. Documento statico: rigenerare dopo ogni story completata o cambio di sprint status per mantenerlo allineato.
-  </footer>
-
+  <footer>Generato dal <code>sprint-status.yaml</code>. Epic 9, 17 e 21 risultano "in corso" pur avendo tutte le storie completate: manca solo la loro chiusura nel file.</footer>
 </div>
 </body>
 </html>

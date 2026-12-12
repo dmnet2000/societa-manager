@@ -34,6 +34,7 @@ import {
   elencaPartiteTorneo,
   assegnaRefertistaPartitaTorneo,
   trovaPartitaTorneoPerId,
+  segnaRegistrataAMano,
   creaSlotTorneo,
   creaSlotTorneoPerSelezione,
   trovaSlotTorneoPerId,
@@ -2119,6 +2120,11 @@ export async function assegnaTabletPartitaTorneoAction(
     if (!partita || partita.edizioneTorneoId !== edizioneTorneoId) {
       return { error: { code: "VALIDATION", message: "Incontro non trovato in questa Edizione." } };
     }
+    // Story 5.3: una gara chiusa dal referto (marcatore, qualunque stato) non
+    // si riassegna, nemmeno a "Nessun tablet".
+    if (partita.refertoRegistroId != null) {
+      return { error: { code: "VALIDATION", message: "La gara è chiusa: non si può riassegnare." } };
+    }
 
     if (utenteId) {
       const utente = await trovaUtenteConRuoliPerId(utenteId);
@@ -2143,6 +2149,45 @@ export async function assegnaTabletPartitaTorneoAction(
   } catch (err) {
     console.error(err);
     return { error: { code: "INTERNAL", message: "Impossibile assegnare il tablet. Riprova." } };
+  }
+
+  return { success: true };
+}
+
+// Referto elettronico, story 5.3 (AD-18): l'organizzatore ha confrontato i
+// parziali respinti con il form manuale e segna la gara come registrata a
+// mano. Stesso perimetro della pagina tablet (ADMIN, DIRIGENTE). Lo stato
+// cambia solo da CHIUSA_NON_REGISTRATA (updateMany condizionata); risultato e
+// parziali non si toccano.
+export async function segnaRegistrataAManoAction(
+  _prevState: TorneoActionState,
+  formData: FormData
+): Promise<TorneoActionState> {
+  const forbidden = await requireRuolo(["ADMIN", "DIRIGENTE"]);
+  if (forbidden) return forbidden;
+
+  const id = String(formData.get("id") ?? "");
+  const edizioneTorneoId = String(formData.get("edizioneTorneoId") ?? "");
+  if (!id || !edizioneTorneoId) {
+    return { error: { code: "VALIDATION", message: "Incontro non specificato." } };
+  }
+
+  try {
+    const partita = await trovaPartitaTorneoPerId(id);
+    if (!partita || partita.edizioneTorneoId !== edizioneTorneoId) {
+      return { error: { code: "VALIDATION", message: "Incontro non trovato in questa Edizione." } };
+    }
+
+    const aggiornata = await segnaRegistrataAMano(id);
+    if (aggiornata.count === 0) {
+      return {
+        error: { code: "VALIDATION", message: "La gara non risulta più chiusa e non registrata." },
+      };
+    }
+    revalidatePath(`/app/torneo/${edizioneTorneoId}/tablet`);
+  } catch (err) {
+    console.error(err);
+    return { error: { code: "INTERNAL", message: "Impossibile aggiornare la gara. Riprova." } };
   }
 
   return { success: true };

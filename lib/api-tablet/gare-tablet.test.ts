@@ -18,13 +18,15 @@ const { leggiGare } = await import("./contratto");
 function riga(
   numero: number,
   epoca: number,
-  slot: { data: string; ora: string; palestra: string; campo?: string } | null
+  slot: { data: string; ora: string; palestra: string; campo?: string } | null,
+  chiusura: string | null = null
 ) {
   return {
     epoca,
     partitaTorneo: {
       id: `p-${numero}`,
       numero,
+      refertoStatoChiusura: chiusura,
       categoriaTorneo: { nome: "Under 14" },
       squadraCasa: { nome: `Casa ${numero}` },
       squadraOspite: { nome: `Ospite ${numero}` },
@@ -75,8 +77,18 @@ describe("elencaGareTablet", () => {
         data: "2027-09-04",
         ora: "15:30",
         luogo: "Palazzetto - Campo 1",
+        chiusura: null,
       },
     ]);
+  });
+
+  it("espone lo stato della chiusura (solo lo stato, mai motivo o referto respinto)", async () => {
+    findManyMock.mockResolvedValue([riga(1, 1, null, "CHIUSA_NON_REGISTRATA")]);
+    const [gara] = await elencaGareTablet("ut-1");
+    expect(gara.chiusura).toBe("CHIUSA_NON_REGISTRATA");
+    const arg = findManyMock.mock.calls[0][0];
+    expect(Object.keys(arg.select.partitaTorneo.select)).not.toContain("refertoMotivoRifiuto");
+    expect(Object.keys(arg.select.partitaTorneo.select)).not.toContain("refertoRespinto");
   });
 
   it("gara senza Slot: data, ora e luogo null; luogo senza campo = solo palestra", async () => {
@@ -113,7 +125,7 @@ describe("elencaGareTablet", () => {
 
     const [gara] = await elencaGareTablet("ut-1");
     expect(Object.keys(gara).sort()).toEqual(
-      ["casa", "categoria", "data", "epoca", "garaId", "luogo", "numero", "ora", "ospite"].sort()
+      ["casa", "categoria", "chiusura", "data", "epoca", "garaId", "luogo", "numero", "ora", "ospite"].sort()
     );
   });
 });

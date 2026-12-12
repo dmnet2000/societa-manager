@@ -51,7 +51,8 @@ export type EsitoAssegnazioneTablet = "creata" | "cambiata" | "invariata";
 // Ogni cambio fa crescere l'epoca di 1 nella stessa istruzione SQL
 // (updateMany con increment), senza transazioni interattive (non usate nel
 // progetto: Prisma via pooler su Workers). Stesso tablet, o "nessun tablet"
-// su una gara gia' senza tablet: nessuna scrittura, epoca invariata.
+// su una gara gia' senza tablet: nessuna scrittura, epoca invariata. Una gara
+// chiusa dal referto (story 5.3) non cambia mai: la where esclude il marcatore.
 export async function assegnaTabletPartita(
   partitaTorneoId: string,
   utenteId: string | null
@@ -60,7 +61,7 @@ export async function assegnaTabletPartita(
     // Solo una riga che ha ancora un tablet cambia; nessuna riga o riga gia'
     // vuota = invariata (non si crea una riga per "nessun tablet").
     const tolta = await prisma.assegnazioneTablet.updateMany({
-      where: { partitaTorneoId, utenteId: { not: null } },
+      where: { partitaTorneoId, utenteId: { not: null }, partitaTorneo: { refertoRegistroId: null } },
       data: { utenteId: null, epoca: { increment: 1 } },
     });
     return tolta.count > 0 ? "cambiata" : "invariata";
@@ -72,6 +73,8 @@ export async function assegnaTabletPartita(
     prisma.assegnazioneTablet.updateMany({
       where: {
         partitaTorneoId,
+        // Story 5.3: una gara chiusa (marcatore) non si riassegna.
+        partitaTorneo: { refertoRegistroId: null },
         OR: [{ utenteId: null }, { utenteId: { not: utenteId } }],
       },
       data: { utenteId, epoca: { increment: 1 } },

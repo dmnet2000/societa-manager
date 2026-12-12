@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import type { SettimanaTorneo, GironeTorneo, FaseTorneo, TabelloneTorneo } from "@prisma/client";
+import type { Prisma, SettimanaTorneo, GironeTorneo, FaseTorneo, TabelloneTorneo } from "@prisma/client";
 import { codificaSelezioneSlotGirone } from "@/lib/selezione-slot-girone";
 
 // Story 20.1 (Epic 20, Torneo Memorial): funzioni di lettura/scrittura per
@@ -432,14 +432,59 @@ export async function aggiornaRisultatoRefertoPartitaTorneo(
     where: {
       id,
       categoriaTorneoId,
-      OR: [{ refertoRegistroId: null }, { refertoRegistroId: referto.registroId }],
+      // Stesso registro ammesso solo se non e' gia' stato respinto o chiuso a
+      // mano: un ritentativo concorrente non deve sovrascrivere la non registrata.
+      OR: [
+        { refertoRegistroId: null },
+        {
+          refertoRegistroId: referto.registroId,
+          OR: [{ refertoStatoChiusura: null }, { refertoStatoChiusura: "REGISTRATA" }],
+        },
+      ],
     },
     data: {
       ...dati,
       refertista: referto.refertista,
       refertoRegistroId: referto.registroId,
       refertoUltimoSeq: referto.ultimoSeq,
+      refertoStatoChiusura: "REGISTRATA",
     },
+  });
+}
+
+// Story 5.3 (AD-9, AD-18): il sito ha respinto il referto firmato. Marcatore,
+// stato, messaggio e referto respinto in una sola UPDATE, solo se la gara non
+// ha gia' il marcatore (count 0 = un'altra richiesta e' arrivata prima).
+// Parziali, refertista e risultato restano intatti.
+export async function segnaChiusuraNonRegistrata(
+  id: string,
+  referto: { registroId: string; ultimoSeq: number; refertista: string },
+  set: readonly { casa: number; ospite: number }[],
+  motivo: string
+) {
+  const respinto: Prisma.InputJsonValue = {
+    set: set.map((s) => ({ casa: s.casa, ospite: s.ospite })),
+    refertista: referto.refertista,
+  };
+  return prisma.partitaTorneo.updateMany({
+    where: { id, refertoRegistroId: null },
+    data: {
+      refertoRegistroId: referto.registroId,
+      refertoUltimoSeq: referto.ultimoSeq,
+      refertoStatoChiusura: "CHIUSA_NON_REGISTRATA",
+      refertoMotivoRifiuto: motivo,
+      refertoRespinto: respinto,
+    },
+  });
+}
+
+// Story 5.3: una gara CHIUSA_NON_REGISTRATA diventa REGISTRATA_A_MANO (form del
+// risultato riuscito, o pulsante dell'Admin). Condizionata allo stato: su ogni
+// altra gara non scrive nulla. Non tocca risultato ne' parziali.
+export async function segnaRegistrataAMano(id: string) {
+  return prisma.partitaTorneo.updateMany({
+    where: { id, refertoStatoChiusura: "CHIUSA_NON_REGISTRATA" },
+    data: { refertoStatoChiusura: "REGISTRATA_A_MANO" },
   });
 }
 

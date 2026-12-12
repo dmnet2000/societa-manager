@@ -35,6 +35,7 @@ const creaPartiteTorneoMock = vi.fn();
 const cancellaPartiteTorneoMock = vi.fn();
 const elencaPartiteTorneoMock = vi.fn();
 const aggiornaRisultatoPartitaTorneoMock = vi.fn();
+const segnaRegistrataAManoMock = vi.fn();
 const trovaPartitaTorneoPerIdMock = vi.fn();
 const creaSlotTorneoMock = vi.fn();
 const creaSlotTorneoPerSelezioneMock = vi.fn();
@@ -96,6 +97,7 @@ vi.mock("@/lib/torneo", () => ({
   cancellaPartiteTorneo: cancellaPartiteTorneoMock,
   elencaPartiteTorneo: elencaPartiteTorneoMock,
   aggiornaRisultatoPartitaTorneo: aggiornaRisultatoPartitaTorneoMock,
+  segnaRegistrataAMano: segnaRegistrataAManoMock,
   trovaPartitaTorneoPerId: trovaPartitaTorneoPerIdMock,
   creaSlotTorneo: creaSlotTorneoMock,
   creaSlotTorneoPerSelezione: creaSlotTorneoPerSelezioneMock,
@@ -246,6 +248,8 @@ beforeEach(() => {
   elencaPartiteTorneoMock.mockReset();
   elencaPartiteTorneoMock.mockResolvedValue([]);
   aggiornaRisultatoPartitaTorneoMock.mockReset();
+  segnaRegistrataAManoMock.mockReset();
+  segnaRegistrataAManoMock.mockResolvedValue({ count: 0 });
   trovaPartitaTorneoPerIdMock.mockReset();
   trovaPartitaTorneoPerIdMock.mockResolvedValue({
     id: "partita-1",

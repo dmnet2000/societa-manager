@@ -33,6 +33,10 @@ export interface ErroreApi {
   };
 }
 
+/** Come e' chiusa una gara dal referto firmato (story 5.3); `null` = non chiusa. */
+export const STATI_CHIUSURA = ["REGISTRATA", "CHIUSA_NON_REGISTRATA", "REGISTRATA_A_MANO"] as const;
+export type StatoChiusura = (typeof STATI_CHIUSURA)[number];
+
 /**
  * Gara assegnata al tablet (story 2.6). `garaId` e' l'id della partita sul
  * server (AD-15); `epoca` cresce a ogni cambio di tablet (AD-2). `data`
@@ -49,6 +53,8 @@ export interface Gara {
   readonly data: string | null;
   readonly ora: string | null;
   readonly luogo: string | null;
+  /** Story 5.3: stato della chiusura della gara (`null` se non chiusa). Nessun dato personale. */
+  readonly chiusura: StatoChiusura | null;
 }
 
 /** Risposta di `GET /api/tablet/v1/gare`. */
@@ -90,11 +96,20 @@ function eInteroPositivo(valore: unknown): valore is number {
   return typeof valore === "number" && Number.isSafeInteger(valore) && valore >= 1;
 }
 
+// Un campo assente vale null: la copia locale salvata prima della story 5.3
+// non ha `chiusura` e non deve diventare invalida.
+function leggiChiusura(valore: unknown): StatoChiusura | null | undefined {
+  if (valore === undefined || valore === null) return null;
+  return (STATI_CHIUSURA as readonly unknown[]).includes(valore) ? (valore as StatoChiusura) : undefined;
+}
+
 /** Legge un valore come gara del contratto; `undefined` se un campo manca o ha il tipo sbagliato. */
 function leggiGara(valore: unknown): Gara | undefined {
   if (!eOggetto(valore)) return undefined;
   const { garaId, epoca, numero, categoria, casa, ospite, data, ora, luogo } = valore;
+  const chiusura = leggiChiusura(valore["chiusura"]);
   if (
+    chiusura === undefined ||
     !eTesto(garaId) ||
     !eInteroPositivo(epoca) ||
     !eInteroPositivo(numero) ||
@@ -107,7 +122,7 @@ function leggiGara(valore: unknown): Gara | undefined {
   ) {
     return undefined;
   }
-  return { garaId, epoca, numero, categoria, casa, ospite, data, ora, luogo };
+  return { garaId, epoca, numero, categoria, casa, ospite, data, ora, luogo, chiusura };
 }
 
 /**

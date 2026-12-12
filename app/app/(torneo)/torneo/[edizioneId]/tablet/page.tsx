@@ -17,6 +17,19 @@ import styles from "../../torneo.module.css";
 // /app/torneo (ADMIN, DIRIGENTE); la Server Action ricontrolla il ruolo.
 export const dynamic = "force-dynamic";
 
+// Story 5.3: il JSON del referto respinto ({ set, refertista }) si legge con
+// prudenza: un dato non riconosciuto non rompe la pagina.
+function leggiRespinto(valore: unknown): GaraConTablet["respinto"] {
+  if (typeof valore !== "object" || valore === null) return null;
+  const { set, refertista } = valore as { set?: unknown; refertista?: unknown };
+  if (!Array.isArray(set) || typeof refertista !== "string") return null;
+  const parziali = set.filter(
+    (s): s is { casa: number; ospite: number } =>
+      typeof s === "object" && s !== null && typeof s.casa === "number" && typeof s.ospite === "number"
+  );
+  return { set: parziali, refertista };
+}
+
 export default async function TabletTorneoPage({
   params,
 }: {
@@ -49,6 +62,12 @@ export default async function TabletTorneoPage({
       : null,
     tablet: g.assegnazioneTablet?.utente ?? null,
     epoca: g.assegnazioneTablet?.epoca ?? null,
+    chiusura: g.refertoStatoChiusura,
+    motivo: g.refertoMotivoRifiuto,
+    respinto: leggiRespinto(g.refertoRespinto),
+    hrefForm: `/app/torneo/${g.edizioneTorneoId}/${g.categoriaTorneoId}/${
+      g.fase === "GIRONE" ? "risultati" : "tabellone"
+    }`,
   }));
 
   return (

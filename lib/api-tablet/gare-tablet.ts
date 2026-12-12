@@ -18,6 +18,7 @@ const SELECT_ASSEGNAZIONE = {
     select: {
       id: true,
       numero: true,
+      refertoStatoChiusura: true,
       categoriaTorneo: { select: { nome: true } },
       squadraCasa: { select: { nome: true } },
       squadraOspite: { select: { nome: true } },
@@ -69,6 +70,7 @@ export async function elencaGareTablet(utenteId: string): Promise<Gara[]> {
         data: slot?.data ?? null,
         ora: slot?.ora ?? null,
         luogo: slot ? (slot.campo ? `${slot.palestra.nome} - ${slot.campo.nome}` : slot.palestra.nome) : null,
+        chiusura: p.refertoStatoChiusura,
       };
     })
     .sort(confrontaGare);

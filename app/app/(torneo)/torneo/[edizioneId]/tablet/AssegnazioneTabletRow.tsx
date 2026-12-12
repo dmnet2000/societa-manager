@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { assegnaTabletPartitaTorneoAction } from "../../actions";
 import { nomeTablet, tabletNelMenu, type TabletOpzione } from "./tablet-menu";
+import { SegnaRegistrataAManoForm } from "./SegnaRegistrataAManoForm";
 import styles from "../../torneo.module.css";
 
 // Referto elettronico, story 2.5: una riga della pagina di assegnazione dei
@@ -20,7 +22,55 @@ export type GaraConTablet = {
   slot: string | null;
   tablet: TabletOpzione | null;
   epoca: number | null;
+  // Story 5.3: stato della chiusura (null = gara non chiusa dal referto). Per
+  // una gara non registrata: messaggio del rifiuto, parziali e refertista del
+  // referto respinto, e il form manuale dove registrare a mano.
+  chiusura: "REGISTRATA" | "CHIUSA_NON_REGISTRATA" | "REGISTRATA_A_MANO" | null;
+  motivo: string | null;
+  respinto: { set: { casa: number; ospite: number }[]; refertista: string } | null;
+  hrefForm: string;
 };
+
+const ETICHETTA_CHIUSURA = {
+  REGISTRATA: "Chiusa, registrata dal referto",
+  CHIUSA_NON_REGISTRATA: "Chiusa, non registrata",
+  REGISTRATA_A_MANO: "Chiusa, registrata a mano",
+} as const;
+
+// Una gara chiusa non si riassegna: al posto del form, lo stato.
+function StatoChiusura({ gara }: { gara: GaraConTablet & { chiusura: NonNullable<GaraConTablet["chiusura"]> } }) {
+  const nonRegistrata = gara.chiusura === "CHIUSA_NON_REGISTRATA";
+  return (
+    <>
+      <p>
+        <strong>{ETICHETTA_CHIUSURA[gara.chiusura]}</strong>
+        {gara.tablet ? ` (tablet ${nomeTablet(gara.tablet.email)})` : ""}
+      </p>
+      {nonRegistrata && (
+        <>
+          {gara.motivo && (
+            <p role="alert" className={styles.errore}>
+              Referto non registrato: {gara.motivo}
+            </p>
+          )}
+          {gara.respinto && (
+            <p>
+              Parziali respinti:{" "}
+              {gara.respinto.set.map((s) => `${s.casa}-${s.ospite}`).join(", ")}
+              {gara.respinto.refertista ? ` · Refertista: ${gara.respinto.refertista}` : ""}
+            </p>
+          )}
+          <p>
+            <Link className={styles.link} href={gara.hrefForm}>
+              Registra a mano
+            </Link>
+          </p>
+          <SegnaRegistrataAManoForm garaId={gara.id} edizioneTorneoId={gara.edizioneTorneoId} />
+        </>
+      )}
+    </>
+  );
+}
 
 export function AssegnazioneTabletRow({
   gara,
@@ -41,6 +91,10 @@ export function AssegnazioneTabletRow({
       </td>
       <td>{gara.slot ?? "—"}</td>
       <td>
+        {gara.chiusura !== null ? (
+          <StatoChiusura gara={{ ...gara, chiusura: gara.chiusura }} />
+        ) : (
+        <>
         <form action={formAction} className={`${styles.formCompatto} ${styles.formInline}`}>
           <input type="hidden" name="id" value={gara.id} />
           <input type="hidden" name="edizioneTorneoId" value={gara.edizioneTorneoId} />
@@ -75,6 +129,8 @@ export function AssegnazioneTabletRow({
           <p role="status" className={styles.successo}>
             Tablet aggiornato.
           </p>
+        )}
+        </>
         )}
       </td>
       <td>{gara.epoca ?? "—"}</td>
