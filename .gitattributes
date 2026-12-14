@@ -2,3 +2,6 @@
 # esegue uno .sh con CRLF, cmd puo' sbagliare le etichette di un .bat con LF.
 *.sh text eol=lf
 *.bat text eol=crlf
+
+# Le patch di patch-package restano LF anche con core.autocrlf.
+*.patch text eol=lf

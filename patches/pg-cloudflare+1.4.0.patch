@@ -1,0 +1,19 @@
+diff --git a/node_modules/pg-cloudflare/dist/index.js b/node_modules/pg-cloudflare/dist/index.js
+index 7f0933e..7a40cc7 100644
+--- a/node_modules/pg-cloudflare/dist/index.js
++++ b/node_modules/pg-cloudflare/dist/index.js
+@@ -82,7 +82,13 @@ class CloudflareSocket extends events_1.EventEmitter {
+         if (typeof data === 'string')
+             data = Buffer.from(data, encoding);
+         log('sending data direct:', data);
+-        this._cfWriter.write(data).then(() => {
++        // Patch locale (node-postgres #3757): oltre qualche decina di KB in una
++        // sola write il socket di Cloudflare si chiude. Si scrive a pezzi.
++        const CHUNK = 16384;
++        const scritture = [];
++        for (let o = 0; o < data.length; o += CHUNK)
++            scritture.push(this._cfWriter.write(data.subarray(o, o + CHUNK)));
++        Promise.all(scritture).then(() => {
+             log('data sent');
+             callback();
+         }, (err) => {
