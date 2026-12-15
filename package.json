@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "postinstall": "prisma generate",
+    "postinstall": "patch-package --error-on-fail && prisma generate",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -51,6 +51,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
     "jsdom": "^29.1.1",
+    "patch-package": "^8.0.1",
     "typescript": "^5",
     "vitest": "^4.1.10",
     "wrangler": "^4.114.0"
