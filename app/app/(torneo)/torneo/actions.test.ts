@@ -52,6 +52,13 @@ const rimuoviPrenotazioneSlotTorneoMock = vi.fn();
 const trovaSlotPrenotatoMock = vi.fn();
 const revalidatePathMock = vi.fn();
 const caricaVolantinoTorneoMock = vi.fn();
+const percorsiPdfCategoriaMock = vi.fn();
+const rimuoviPdfRefertiMock = vi.fn();
+
+// Story 5.7: "Cancella tutte le partite" cancella anche i PDF dei referti.
+vi.mock("@/lib/storage/referti-pdf", () => ({
+  rimuoviPdfReferti: rimuoviPdfRefertiMock,
+}));
 
 vi.mock("@/lib/auth/require-ruolo", () => ({
   requireRuolo: requireRuoloMock,
@@ -95,6 +102,7 @@ vi.mock("@/lib/torneo", () => ({
   prossimoNumeroPartitaTorneo: prossimoNumeroPartitaTorneoMock,
   creaPartiteTorneo: creaPartiteTorneoMock,
   cancellaPartiteTorneo: cancellaPartiteTorneoMock,
+  percorsiPdfCategoria: percorsiPdfCategoriaMock,
   elencaPartiteTorneo: elencaPartiteTorneoMock,
   aggiornaRisultatoPartitaTorneo: aggiornaRisultatoPartitaTorneoMock,
   segnaRegistrataAMano: segnaRegistrataAManoMock,
@@ -2137,6 +2145,74 @@ describe("generaCalendarioGironiAction", () => {
 });
 
 describe("cancellaPartiteTorneoAction", () => {
+  beforeEach(() => {
+    percorsiPdfCategoriaMock.mockReset();
+    percorsiPdfCategoriaMock.mockResolvedValue([]);
+    rimuoviPdfRefertiMock.mockReset();
+  });
+
+  describe("PDF dei referti (story 5.7)", () => {
+    beforeEach(() => {
+      requireRuoloMock.mockResolvedValue(null);
+      trovaCategoriaTorneoPerIdMock.mockResolvedValue({
+        id: "categoria-1",
+        edizioneTorneoId: "edizione-1",
+      });
+      cancellaPartiteTorneoMock.mockResolvedValue({ count: 2 });
+    });
+    const chiama = () =>
+      cancellaPartiteTorneoAction(undefined, buildFormData({ categoriaTorneoId: "categoria-1" }));
+
+    it("legge i percorsi prima della deleteMany e li rimuove dopo", async () => {
+      percorsiPdfCategoriaMock.mockResolvedValue(["e/a.pdf", "e/b.pdf"]);
+      expect(await chiama()).toEqual({ success: true });
+      expect(rimuoviPdfRefertiMock).toHaveBeenCalledWith({}, ["e/a.pdf", "e/b.pdf"]);
+      const ordine = [
+        percorsiPdfCategoriaMock.mock.invocationCallOrder[0]!,
+        cancellaPartiteTorneoMock.mock.invocationCallOrder[0]!,
+        rimuoviPdfRefertiMock.mock.invocationCallOrder[0]!,
+      ];
+      expect([...ordine].sort((a, b) => a - b)).toEqual(ordine);
+    });
+
+    it("senza PDF non tocca lo Storage", async () => {
+      expect(await chiama()).toEqual({ success: true });
+      expect(rimuoviPdfRefertiMock).not.toHaveBeenCalled();
+    });
+
+    it("Storage fallito: le partite sono cancellate e il messaggio lo dice", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      percorsiPdfCategoriaMock.mockResolvedValue(["e/a.pdf"]);
+      rimuoviPdfRefertiMock.mockRejectedValue(new Error("giu'"));
+      expect(await chiama()).toEqual({
+        error: {
+          code: "INTERNAL",
+          message:
+            "Partite cancellate, ma alcuni PDF dei referti no: li toglie «Cancella le rose» nella pagina dell'Edizione.",
+        },
+      });
+      expect(revalidatePathMock).toHaveBeenCalledWith("/app/torneo/edizione-1/categoria-1/risultati");
+      spy.mockRestore();
+    });
+
+    it("lettura dei percorsi fallita: nessuna partita cancellata", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      percorsiPdfCategoriaMock.mockRejectedValue(new Error("db down"));
+      expect(await chiama()).toMatchObject({ error: { code: "INTERNAL" } });
+      expect(cancellaPartiteTorneoMock).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    it("deleteMany fallita: nessun PDF toccato", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      percorsiPdfCategoriaMock.mockResolvedValue(["e/a.pdf"]);
+      cancellaPartiteTorneoMock.mockRejectedValue(new Error("db down"));
+      expect(await chiama()).toMatchObject({ error: { code: "INTERNAL" } });
+      expect(rimuoviPdfRefertiMock).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+  });
+
   it("returns FORBIDDEN and does nothing if the caller is not Admin/Dirigente", async () => {
     requireRuoloMock.mockResolvedValue({
       error: { code: "FORBIDDEN", message: "Non autorizzato." },

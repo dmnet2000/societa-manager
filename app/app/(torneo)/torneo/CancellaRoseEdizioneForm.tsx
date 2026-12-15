@@ -24,7 +24,7 @@ export function CancellaRoseEdizioneForm({
       onSubmit={(e) => {
         if (
           !window.confirm(
-            `Cancellare tutte le rose dell'Edizione "${nome}" ${anno}? L'operazione non è reversibile.`
+            `Cancellare le rose, i dati delle gare e i PDF dei referti dell'Edizione "${nome}" ${anno}? Dopo, i tablet non potranno più inviare nulla per le gare di questa Edizione: usalo solo a torneo concluso. L'operazione non è reversibile.`
           )
         ) {
           e.preventDefault();

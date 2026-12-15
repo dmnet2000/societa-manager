@@ -190,10 +190,27 @@ describe("garaRegistrata (story 5.2)", () => {
     ["senza marcatore", { refertoRegistroId: null }, false],
     ["con il marcatore", { refertoRegistroId: "r" }, true],
     ["partita inesistente", null, false],
+    [
+      "Edizione con i dati del referto cancellati (story 5.7)",
+      { refertoRegistroId: null, edizioneTorneo: { datiRefertoCancellatiIl: new Date() } },
+      true,
+    ],
+    [
+      "Edizione senza cancellazione (story 5.7)",
+      { refertoRegistroId: null, edizioneTorneo: { datiRefertoCancellatiIl: null } },
+      false,
+    ],
   ])("%s", async (_caso, riga, attesa) => {
     findUniqueMock.mockResolvedValue(riga);
     await expect(garaRegistrata("p-1")).resolves.toBe(attesa);
-    expect(findUniqueMock).toHaveBeenCalledWith({ where: { id: "p-1" }, select: { refertoRegistroId: true } });
+    expect(findUniqueMock).toHaveBeenCalledTimes(1);
+    expect(findUniqueMock).toHaveBeenCalledWith({
+      where: { id: "p-1" },
+      select: {
+        refertoRegistroId: true,
+        edizioneTorneo: { select: { datiRefertoCancellatiIl: true } },
+      },
+    });
   });
 });
 

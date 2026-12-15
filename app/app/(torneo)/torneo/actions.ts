@@ -2,12 +2,18 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireRuolo } from "@/lib/auth/require-ruolo";
 import { createClient } from "@/lib/supabase/server";
 import { salvaRosaSquadra } from "@/lib/rose-gara";
 import { leggiModuloRosa, type InseritiRosa } from "@/lib/rose-modulo";
 import { RosaForbiddenError, RosaValidationError, cancellaRoseEdizione } from "@/lib/db-rls/rosa";
 import { caricaVolantinoTorneo } from "@/lib/storage/volantino-torneo";
+import {
+  cancellaPdfEdizione,
+  generaUrlFirmatoPdfReferto,
+  rimuoviPdfReferti,
+} from "@/lib/storage/referti-pdf";
 import { validaFileImmagine } from "@/lib/storage/validazione-immagine";
 import {
   trovaEdizioneTorneoPerId,
@@ -47,6 +53,8 @@ import {
   prenotaSlotTorneo,
   rimuoviPrenotazioneSlotTorneo,
   trovaSlotPrenotato,
+  percorsiPdfCategoria,
+  trovaPdfReferto,
 } from "@/lib/torneo";
 import { isSettimanaTorneoValida, NOME_SETTIMANA_MAX } from "@/lib/settimana-torneo";
 import { isGironeTorneoValido } from "@/lib/girone-torneo";
@@ -1512,13 +1520,30 @@ export async function cancellaPartiteTorneoAction(
     return { error: { code: "VALIDATION", message: "Categoria non trovata." } };
   }
 
+  // Story 5.7: i percorsi dei PDF si leggono prima, dopo non ci sono piu' le righe.
+  let percorsiPdf: string[];
   try {
+    percorsiPdf = await percorsiPdfCategoria(categoriaTorneoId);
     await cancellaPartiteTorneo(categoriaTorneoId);
   } catch (err) {
     console.error(err);
     return {
       error: { code: "INTERNAL", message: "Impossibile cancellare le partite. Riprova." },
     };
+  }
+
+  let pdfRimasti = false;
+  if (percorsiPdf.length > 0) {
+    try {
+      await rimuoviPdfReferti(await createClient(), percorsiPdf);
+    } catch (err) {
+      pdfRimasti = true;
+      console.error(
+        "cancellaPartiteTorneoAction",
+        categoriaTorneoId,
+        err instanceof Error ? err.name : "errore"
+      );
+    }
   }
 
   // Review fix (Verification Gap Reviewer): revalidatePath ora fuori dal
@@ -1535,6 +1560,16 @@ export async function cancellaPartiteTorneoAction(
   revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}`);
   revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
   revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
+
+  if (pdfRimasti) {
+    return {
+      error: {
+        code: "INTERNAL",
+        message:
+          "Partite cancellate, ma alcuni PDF dei referti no: li toglie «Cancella le rose» nella pagina dell'Edizione.",
+      },
+    };
+  }
 
   return { success: true };
 }
@@ -2661,6 +2696,15 @@ export async function salvaRosaSquadraAction(
 // Story 3.13 (AD-4): cancellazione di tutte le rose dell'Edizione, solo
 // ADMIN, a torneo concluso. Passa dalla funzione SQL SECURITY DEFINER con la
 // sessione dell'utente (mai Prisma ne' service role). Log: solo id e codici.
+// Story 5.7: la funzione cancella anche backup e risultati dei set e segna
+// l'Edizione; poi qui si cancellano i PDF, per prefisso e con la stessa
+// sessione. Sempre in quest'ordine: ripetere il comando finisce il lavoro.
+function messaggioCancellazione(rose: number): string {
+  if (rose === 0) return "Nessuna rosa da cancellare. Cancellati i dati delle gare e i PDF dei referti.";
+  if (rose === 1) return "Cancellata 1 rosa, i dati delle gare e i PDF dei referti.";
+  return `Cancellate ${rose} rose, i dati delle gare e i PDF dei referti.`;
+}
+
 export type CancellaRoseActionState =
   | { error: { code: string; message: string } }
   | { success: true; messaggio: string }
@@ -2686,16 +2730,29 @@ export async function cancellaRoseEdizioneAction(
 
     const supabase = await createClient();
     const cancellate = await cancellaRoseEdizione(supabase, edizioneTorneoId);
+    let pdfRimasti = false;
+    try {
+      await cancellaPdfEdizione(supabase, edizioneTorneoId);
+    } catch (err) {
+      pdfRimasti = true;
+      console.error(
+        "cancellaRoseEdizioneAction",
+        edizioneTorneoId,
+        err instanceof Error ? err.name : "errore"
+      );
+    }
     revalidatePath(`/app/torneo/${edizioneTorneoId}`);
-    return {
-      success: true,
-      messaggio:
-        cancellate === 0
-          ? "Nessuna rosa da cancellare"
-          : cancellate === 1
-            ? "Cancellata 1 rosa"
-            : `Cancellate ${cancellate} rose`,
-    };
+    revalidatePath(`/app/torneo/${edizioneTorneoId}/tablet`);
+    if (pdfRimasti) {
+      return {
+        error: {
+          code: "INTERNAL",
+          message:
+            "Rose e dati delle gare cancellati, ma alcuni PDF dei referti no: premi di nuovo «Cancella le rose».",
+        },
+      };
+    }
+    return { success: true, messaggio: messaggioCancellazione(cancellate) };
   } catch (err) {
     if (err instanceof RosaForbiddenError) {
       return { error: { code: "FORBIDDEN", message: "Non autorizzato." } };
@@ -2703,4 +2760,38 @@ export async function cancellaRoseEdizioneAction(
     console.error("cancellaRoseEdizioneAction", edizioneTorneoId, err instanceof Error ? err.name : "errore");
     return { error: { code: "INTERNAL", message: "Impossibile cancellare le rose. Riprova." } };
   }
+}
+
+// Referto elettronico, story 5.7 (AD-18): download del PDF del referto firmato.
+// L'URL firmato (5 minuti) si genera solo al click, con la sessione
+// dell'utente: la RLS del bucket decide. redirect() sta fuori dal try, come in
+// ottieniUrlCertificato.
+export async function scaricaRefertoPdfAction(
+  garaId: string,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- firma di una form action legata con .bind
+  _formData?: FormData
+): Promise<void> {
+  const forbidden = await requireRuolo(["ADMIN", "DIRIGENTE"]);
+  if (forbidden) {
+    redirect("/app/torneo");
+  }
+
+  let destinazione = "/app/torneo";
+  try {
+    const gara = await trovaPdfReferto(garaId);
+    if (gara) {
+      destinazione = `/app/torneo/${gara.edizioneTorneoId}/tablet`;
+      if (gara.refertoPdfPercorso) {
+        destinazione = await generaUrlFirmatoPdfReferto(
+          await createClient(),
+          gara.refertoPdfPercorso,
+          `referto-gara-${gara.numero}.pdf`
+        );
+      }
+    }
+  } catch (err) {
+    console.error("scaricaRefertoPdfAction", garaId, err instanceof Error ? err.name : "errore");
+  }
+
+  redirect(destinazione);
 }

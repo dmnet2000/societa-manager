@@ -20,6 +20,10 @@ import {
   leggiRispostaSalvaRosa,
   leggiRose,
   leggiVersioneApp,
+  DIMENSIONE_MASSIMA_PDF_REFERTO,
+  LUNGHEZZA_MASSIMA_PDF_BASE64,
+  leggiRichiestaPdfReferto,
+  leggiRispostaPdfReferto,
 } from "./contratto";
 
 describe("contratto API del tablet", () => {
@@ -391,5 +395,56 @@ describe("chiusura (story 5.2)", () => {
       ultimoSeq: 3,
     });
     expect(leggiRispostaChiusura({ registroId: REGISTRO })).toBeUndefined();
+  });
+});
+
+describe("PDF del referto (story 5.7)", () => {
+  const REGISTRO_PDF = "123e4567-e89b-42d3-a456-426614174000";
+  const PDF = btoa("%PDF-1.7\nfinto\n%%EOF\n");
+  const CORPO_PDF = { registroId: REGISTRO_PDF, ultimoSeq: 90, hash: "a".repeat(64), pdf: PDF };
+
+  it("limiti: 5 MiB di byte e il base64 corrispondente", () => {
+    expect(DIMENSIONE_MASSIMA_PDF_REFERTO).toBe(5 * 1024 * 1024);
+    expect(LUNGHEZZA_MASSIMA_PDF_BASE64).toBe(6990508);
+  });
+
+  it("legge la richiesta, senza campi in piu'", () => {
+    expect(leggiRichiestaPdfReferto({ ...CORPO_PDF, altro: 1 })).toEqual(CORPO_PDF);
+  });
+
+  it.each([
+    ["registroId", { registroId: "x" }],
+    ["ultimoSeq", { ultimoSeq: 0 }],
+    ["hash maiuscolo", { hash: "A".repeat(64) }],
+    ["hash corto", { hash: "a" }],
+    ["pdf assente", { pdf: undefined }],
+    ["pdf vuoto", { pdf: "" }],
+    ["non un PDF", { pdf: btoa("ciao mondo!!") }],
+    ["lunghezza non multipla di 4", { pdf: `${PDF}A` }],
+    ["caratteri fuori dal base64", { pdf: `JVBERi0!${PDF.slice(8)}` }],
+    ["base64 url", { pdf: `JVBERi0_${PDF.slice(8)}` }],
+    ["spazi", { pdf: `JVBERi0 ${PDF.slice(8)}` }],
+    ["troppo lungo", { pdf: `JVBERi0${"A".repeat(LUNGHEZZA_MASSIMA_PDF_BASE64 - 3)}` }],
+  ])("rifiuta %s", (_caso, campi) => {
+    expect(leggiRichiestaPdfReferto({ ...CORPO_PDF, ...campi })).toBeUndefined();
+  });
+
+  it("accetta la lunghezza massima", () => {
+    const pdf = `JVBERi0${"A".repeat(LUNGHEZZA_MASSIMA_PDF_BASE64 - 7)}`;
+    expect(leggiRichiestaPdfReferto({ ...CORPO_PDF, pdf })).toBeDefined();
+  });
+
+  it("corpo non oggetto", () => {
+    expect(leggiRichiestaPdfReferto(null)).toBeUndefined();
+    expect(leggiRispostaPdfReferto([])).toBeUndefined();
+  });
+
+  it("legge la risposta", () => {
+    expect(leggiRispostaPdfReferto({ registroId: REGISTRO_PDF, ultimoSeq: 3 })).toEqual({
+      registroId: REGISTRO_PDF,
+      ultimoSeq: 3,
+    });
+    expect(leggiRispostaPdfReferto({ registroId: REGISTRO_PDF })).toBeUndefined();
+    expect(leggiRispostaPdfReferto({ registroId: "x", ultimoSeq: 3 })).toBeUndefined();
   });
 });

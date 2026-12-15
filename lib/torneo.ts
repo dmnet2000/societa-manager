@@ -897,3 +897,62 @@ export async function elencaSlotOccupatiEdizione(
     .map((r) => r.slotTorneoId)
     .filter((id): id is string => id !== null);
 }
+
+// Referto elettronico, story 5.7 (AD-18): PDF del referto firmato.
+
+/** Cio' che serve alla rotta del PDF per decidere: marcatore, stato, PDF, Edizione. */
+export async function trovaGaraPerPdfReferto(id: string) {
+  return prisma.partitaTorneo.findUnique({
+    where: { id },
+    select: {
+      numero: true,
+      edizioneTorneoId: true,
+      refertoRegistroId: true,
+      refertoUltimoSeq: true,
+      refertoStatoChiusura: true,
+      refertoPdfPercorso: true,
+      refertoPdfArchiviatoIl: true,
+      edizioneTorneo: { select: { datiRefertoCancellatiIl: true } },
+    },
+  });
+}
+
+/**
+ * Segna il PDF come archiviato, in una sola istruzione: solo per quel
+ * marcatore, solo se non c'e' gia' un PDF e solo se l'Edizione non ha i dati
+ * del referto cancellati. count 0 = nulla scritto.
+ */
+export async function segnaPdfArchiviato(
+  id: string,
+  registroId: string,
+  ultimoSeq: number,
+  percorso: string
+) {
+  return prisma.partitaTorneo.updateMany({
+    where: {
+      id,
+      refertoRegistroId: registroId,
+      refertoUltimoSeq: ultimoSeq,
+      refertoPdfPercorso: null,
+      edizioneTorneo: { datiRefertoCancellatiIl: null },
+    },
+    data: { refertoPdfPercorso: percorso, refertoPdfArchiviatoIl: new Date() },
+  });
+}
+
+/** Percorsi dei PDF delle partite di una Categoria (per "Cancella tutte le partite"). */
+export async function percorsiPdfCategoria(categoriaTorneoId: string): Promise<string[]> {
+  const righe = await prisma.partitaTorneo.findMany({
+    where: { categoriaTorneoId, refertoPdfPercorso: { not: null } },
+    select: { refertoPdfPercorso: true },
+  });
+  return righe.flatMap((r) => (r.refertoPdfPercorso === null ? [] : [r.refertoPdfPercorso]));
+}
+
+/** PDF archiviato di una gara, per il download dal sito. */
+export async function trovaPdfReferto(id: string) {
+  return prisma.partitaTorneo.findUnique({
+    where: { id },
+    select: { refertoPdfPercorso: true, numero: true, edizioneTorneoId: true },
+  });
+}

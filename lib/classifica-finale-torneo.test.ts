@@ -55,6 +55,8 @@ function partita(
     refertoStatoChiusura: null,
     refertoMotivoRifiuto: null,
     refertoRespinto: null,
+    refertoPdfPercorso: null,
+    refertoPdfArchiviatoIl: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

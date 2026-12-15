@@ -1,0 +1,125 @@
+import { createHash } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import type { NextResponse } from "next/server";
+import {
+  DIMENSIONE_MASSIMA_PDF_REFERTO,
+  LUNGHEZZA_MASSIMA_PDF_BASE64,
+  leggiRichiestaPdfReferto,
+  type RichiestaPdfReferto,
+  type RispostaPdfReferto,
+} from "@/lib/api-tablet/contratto";
+import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richiesta-gara";
+import {
+  erroreInternoTablet,
+  rispostaErroreTablet,
+  rispostaGaraChiusa,
+  rispostaJsonTablet,
+} from "@/lib/api-tablet/risposta-errore";
+import { createAdminClient } from "@/lib/auth-admin/client";
+import {
+  caricaPdfReferto,
+  percorsoPdfReferto,
+  rimuoviPdfReferti,
+} from "@/lib/storage/referti-pdf";
+import { segnaPdfArchiviato, trovaGaraPerPdfReferto } from "@/lib/torneo";
+
+// PUT /api/tablet/v1/gare/{garaId}/pdf-referto?epoca=N: archivia il PDF del
+// referto firmato nel bucket privato (story 5.7; AD-17, AD-18). Idempotente sul
+// marcatore della chiusura (registroId, ultimoSeq): vince il primo PDF
+// arrivato. Non legge e non richiede il backup. Il PDF contiene nomi: byte,
+// base64 e hash mai nei log ne' nei messaggi.
+
+// Margine per gli altri campi del JSON attorno al base64.
+const MARGINE_CORPO = 1024;
+
+function confermato({ registroId, ultimoSeq }: RichiestaPdfReferto): NextResponse {
+  const corpo: RispostaPdfReferto = { registroId, ultimoSeq };
+  return rispostaJsonTablet(corpo);
+}
+
+function nonValido(): NextResponse {
+  return rispostaErroreTablet("VALIDATION", "Dati del PDF non validi.", 400);
+}
+
+function rispostaDatiCancellati(): NextResponse {
+  return rispostaErroreTablet(
+    "GARA_CHIUSA",
+    "I dati del referto di questa edizione sono stati cancellati.",
+    409
+  );
+}
+
+/** I byte del PDF, o `undefined` se non sono un PDF intero con l'hash dichiarato. */
+function byteDelPdf({ pdf, hash }: RichiestaPdfReferto): Buffer | undefined {
+  const byte = Buffer.from(pdf, "base64");
+  if (byte.length < 1 || byte.length > DIMENSIONE_MASSIMA_PDF_REFERTO) return undefined;
+  if (byte.subarray(0, 5).toString("latin1") !== "%PDF-") return undefined;
+  if (!byte.subarray(-1024).toString("latin1").includes("%%EOF")) return undefined;
+  if (createHash("sha256").update(byte).digest("hex") !== hash) return undefined;
+  return byte;
+}
+
+export async function PUT(request: Request, { params }: { params: Promise<{ garaId: string }> }) {
+  const preambolo = await autorizzaRichiestaGara(request, params);
+  if (!preambolo.ok) return preambolo.risposta;
+  const { garaId } = preambolo.params;
+
+  const dichiarata = Number(request.headers.get("content-length") ?? 0);
+  if (dichiarata > LUNGHEZZA_MASSIMA_PDF_BASE64 + MARGINE_CORPO) {
+    return rispostaErroreTablet("VALIDATION", "PDF troppo grande.", 400);
+  }
+
+  const corpoJson = await leggiCorpoJson(request);
+  if (!corpoJson.ok) return nonValido();
+  const richiesta = leggiRichiestaPdfReferto(corpoJson.json);
+  if (richiesta === undefined) return nonValido();
+  const byte = byteDelPdf(richiesta);
+  if (byte === undefined) return nonValido();
+  const { registroId, ultimoSeq } = richiesta;
+
+  try {
+    const gara = await trovaGaraPerPdfReferto(garaId);
+    if (!gara) return rispostaErroreTablet("VALIDATION", "Incontro non trovato.", 400);
+    if (gara.refertoRegistroId == null) {
+      return rispostaErroreTablet("CONFLITTO", "La gara non è ancora chiusa sul server.", 409);
+    }
+    if (gara.refertoRegistroId !== registroId || gara.refertoUltimoSeq !== ultimoSeq) {
+      return rispostaGaraChiusa();
+    }
+    if (gara.refertoPdfPercorso != null) return confermato(richiesta);
+    if (gara.edizioneTorneo.datiRefertoCancellatiIl != null) return rispostaDatiCancellati();
+
+    const admin = createAdminClient();
+    const percorso = percorsoPdfReferto(gara.edizioneTorneoId, garaId);
+    await caricaPdfReferto(admin, percorso, byte);
+
+    const { count } = await segnaPdfArchiviato(garaId, registroId, ultimoSeq, percorso);
+    if (count === 0) {
+      const dopo = await trovaGaraPerPdfReferto(garaId);
+      if (
+        dopo?.refertoPdfPercorso != null &&
+        dopo.refertoRegistroId === registroId &&
+        dopo.refertoUltimoSeq === ultimoSeq
+      ) {
+        return confermato(richiesta);
+      }
+      if (dopo?.edizioneTorneo.datiRefertoCancellatiIl != null) {
+        // "Cancella le rose" durante l'upload: l'oggetto appena caricato va via.
+        try {
+          await rimuoviPdfReferti(admin, [percorso]);
+        } catch {
+          console.error("api-tablet motivo=PDF_REFERTO_RIMOZIONE");
+        }
+        return rispostaDatiCancellati();
+      }
+      console.error("api-tablet INTERNAL motivo=PDF_REFERTO_NON_SEGNATO");
+      return erroreInternoTablet();
+    }
+
+    revalidatePath(`/app/torneo/${gara.edizioneTorneoId}/tablet`);
+    return confermato(richiesta);
+  } catch {
+    console.error("api-tablet INTERNAL motivo=PDF_REFERTO");
+    return erroreInternoTablet();
+  }
+}

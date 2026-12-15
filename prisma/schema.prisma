@@ -1062,6 +1062,9 @@ model EdizioneTorneo {
   // Referto elettronico, story 3.1 (AD-5): parametri del formato di gara
   // (oggetto completo o assente; null = default del modulo torneo).
   parametriFormato           Json?
+  // Referto elettronico, story 5.7: "Cancella le rose" ha cancellato i dati del
+  // referto dell'Edizione. Da allora i tablet non scrivono piu' nulla per le sue gare.
+  datiRefertoCancellatiIl    DateTime?
   createdAt                  DateTime          @default(now())
   updatedAt                  DateTime          @updatedAt
   categorie                  CategoriaTorneo[]
@@ -1279,7 +1282,11 @@ model PartitaTorneo {
   refertoMotivoRifiuto String?
   // { set, refertista } del referto respinto: il server non legge il blob (AD-7).
   refertoRespinto      Json?
-  createdAt          DateTime            @default(now())
+  // Story 5.7: PDF del referto firmato nel bucket privato "referti-pdf"
+  // (percorso {edizioneId}/{garaId}.pdf) e quando e' stato archiviato.
+  refertoPdfPercorso     String?
+  refertoPdfArchiviatoIl DateTime?
+  createdAt         DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   // Referto elettronico, story 2.5 (AD-2): tablet assegnato e sua epoca -
   // al massimo una riga per gara (vincolo unico su AssegnazioneTablet).

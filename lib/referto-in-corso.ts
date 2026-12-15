@@ -13,13 +13,20 @@ import type {
 // server: risultati dei set chiusi e backup. Mai scritture su PartitaTorneo
 // (la registrazione del risultato e' in registrazione-risultato-torneo.ts).
 
-/** Story 5.2: la gara ha il marcatore del referto firmato (non si scrive piu' nulla). */
+/**
+ * Story 5.2: la gara ha il marcatore del referto firmato (non si scrive piu'
+ * nulla). Story 5.7: lo stesso vale se l'Edizione ha i dati del referto
+ * cancellati, cosi' un tablet rimasto offline non ricrea dati di minori.
+ */
 export async function garaRegistrata(garaId: string): Promise<boolean> {
   const partita = await prisma.partitaTorneo.findUnique({
     where: { id: garaId },
-    select: { refertoRegistroId: true },
+    select: {
+      refertoRegistroId: true,
+      edizioneTorneo: { select: { datiRefertoCancellatiIl: true } },
+    },
   });
-  return partita?.refertoRegistroId != null;
+  return partita?.refertoRegistroId != null || partita?.edizioneTorneo?.datiRefertoCancellatiIl != null;
 }
 
 /** Story 5.2: c'e' il backup di quel registro, con quell'epoca e fino a quell'evento. */

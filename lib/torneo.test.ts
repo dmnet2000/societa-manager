@@ -130,6 +130,10 @@ const {
   aggiornaRisultatoRefertoPartitaTorneo,
   segnaChiusuraNonRegistrata,
   segnaRegistrataAMano,
+  trovaGaraPerPdfReferto,
+  segnaPdfArchiviato,
+  percorsiPdfCategoria,
+  trovaPdfReferto,
   elencaSlotTorneoLiberi,
   prenotaSlotTorneo,
   rimuoviPrenotazioneSlotTorneo,
@@ -1451,5 +1455,56 @@ describe("segnaChiusuraNonRegistrata e segnaRegistrataAMano (story 5.3)", () => 
       where: { id: "partita-1", refertoStatoChiusura: "CHIUSA_NON_REGISTRATA" },
       data: { refertoStatoChiusura: "REGISTRATA_A_MANO" },
     });
+  });
+});
+
+describe("PDF del referto (story 5.7)", () => {
+  beforeEach(() => {
+    partitaUpdateManyMock.mockReset();
+    partitaFindManyMock.mockReset();
+    partitaFindUniqueMock.mockReset();
+  });
+
+  it("segnaPdfArchiviato: una sola updateMany condizionata a marcatore, assenza del PDF ed Edizione non cancellata", async () => {
+    partitaUpdateManyMock.mockResolvedValue({ count: 1 });
+    await segnaPdfArchiviato("g-1", "reg-1", 90, "e-1/g-1.pdf");
+    expect(partitaUpdateManyMock).toHaveBeenCalledTimes(1);
+    expect(partitaUpdateManyMock).toHaveBeenCalledWith({
+      where: {
+        id: "g-1",
+        refertoRegistroId: "reg-1",
+        refertoUltimoSeq: 90,
+        refertoPdfPercorso: null,
+        edizioneTorneo: { datiRefertoCancellatiIl: null },
+      },
+      data: { refertoPdfPercorso: "e-1/g-1.pdf", refertoPdfArchiviatoIl: expect.any(Date) },
+    });
+  });
+
+  it("percorsiPdfCategoria: solo i percorsi non nulli della Categoria", async () => {
+    partitaFindManyMock.mockResolvedValue([{ refertoPdfPercorso: "e/a.pdf" }, { refertoPdfPercorso: "e/b.pdf" }]);
+    await expect(percorsiPdfCategoria("c-1")).resolves.toEqual(["e/a.pdf", "e/b.pdf"]);
+    expect(partitaFindManyMock).toHaveBeenCalledWith({
+      where: { categoriaTorneoId: "c-1", refertoPdfPercorso: { not: null } },
+      select: { refertoPdfPercorso: true },
+    });
+  });
+
+  it("trovaPdfReferto: percorso, numero ed Edizione", async () => {
+    partitaFindUniqueMock.mockResolvedValue(null);
+    await trovaPdfReferto("g-1");
+    expect(partitaFindUniqueMock).toHaveBeenCalledWith({
+      where: { id: "g-1" },
+      select: { refertoPdfPercorso: true, numero: true, edizioneTorneoId: true },
+    });
+  });
+
+  it("trovaGaraPerPdfReferto: legge marcatore, PDF e il flag dell'Edizione, senza nomi", async () => {
+    partitaFindUniqueMock.mockResolvedValue(null);
+    await trovaGaraPerPdfReferto("g-1");
+    const { select } = partitaFindUniqueMock.mock.calls[0]![0];
+    expect(select.edizioneTorneo).toEqual({ select: { datiRefertoCancellatiIl: true } });
+    expect(select.refertoRegistroId).toBe(true);
+    expect(select.refertista).toBeUndefined();
   });
 });

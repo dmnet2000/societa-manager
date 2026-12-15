@@ -632,3 +632,69 @@ export function leggiRispostaChiusura(corpo: unknown): RispostaChiusura | undefi
   }
   return { registroId, ultimoSeq };
 }
+
+/** Dimensione massima del PDF del referto, in byte (story 5.7). */
+export const DIMENSIONE_MASSIMA_PDF_REFERTO = 5 * 1024 * 1024;
+
+/** Lunghezza massima del PDF codificato in base64, in caratteri. */
+export const LUNGHEZZA_MASSIMA_PDF_BASE64 = 4 * Math.ceil(DIMENSIONE_MASSIMA_PDF_REFERTO / 3);
+
+/**
+ * Corpo di `PUT /api/tablet/v1/gare/{garaId}/pdf-referto?epoca=N` (story 5.7):
+ * il PDF del referto firmato. `registroId` e `ultimoSeq` sono il marcatore
+ * della chiusura; `hash` e' lo SHA-256 (hex minuscolo) dei byte del PDF; `pdf`
+ * sono gli stessi byte in base64 standard.
+ */
+export interface RichiestaPdfReferto {
+  readonly registroId: string;
+  readonly ultimoSeq: number;
+  readonly hash: string;
+  readonly pdf: string;
+}
+
+/** Risposta dell'invio: il marcatore per cui il PDF e' archiviato. */
+export interface RispostaPdfReferto {
+  readonly registroId: string;
+  readonly ultimoSeq: number;
+}
+
+// "%PDF-" in base64 comincia con questi 7 caratteri.
+const INIZIO_PDF_BASE64 = "JVBERi0";
+const BASE64_STANDARD = /^[A-Za-z0-9+/]+={0,2}$/;
+
+function ePdfBase64(valore: unknown): valore is string {
+  return (
+    typeof valore === "string" &&
+    valore.length <= LUNGHEZZA_MASSIMA_PDF_BASE64 &&
+    valore.length % 4 === 0 &&
+    valore.startsWith(INIZIO_PDF_BASE64) &&
+    BASE64_STANDARD.test(valore)
+  );
+}
+
+/** Legge un corpo JSON come richiesta del PDF del referto; `undefined` se non lo e'. */
+export function leggiRichiestaPdfReferto(corpo: unknown): RichiestaPdfReferto | undefined {
+  if (!eOggetto(corpo)) return undefined;
+  const { registroId, ultimoSeq, hash, pdf } = corpo;
+  if (
+    typeof registroId !== "string" ||
+    !UUID.test(registroId) ||
+    !eInteroPositivo(ultimoSeq) ||
+    typeof hash !== "string" ||
+    !HASH_SHA256.test(hash) ||
+    !ePdfBase64(pdf)
+  ) {
+    return undefined;
+  }
+  return { registroId, ultimoSeq, hash, pdf };
+}
+
+/** Legge un corpo JSON come risposta dell'invio del PDF del referto; `undefined` se non lo e'. */
+export function leggiRispostaPdfReferto(corpo: unknown): RispostaPdfReferto | undefined {
+  if (!eOggetto(corpo)) return undefined;
+  const { registroId, ultimoSeq } = corpo;
+  if (typeof registroId !== "string" || !UUID.test(registroId) || !eInteroPositivo(ultimoSeq)) {
+    return undefined;
+  }
+  return { registroId, ultimoSeq };
+}

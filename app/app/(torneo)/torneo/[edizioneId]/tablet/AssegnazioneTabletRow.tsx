@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { assegnaTabletPartitaTorneoAction } from "../../actions";
+import { assegnaTabletPartitaTorneoAction, scaricaRefertoPdfAction } from "../../actions";
 import { nomeTablet, tabletNelMenu, type TabletOpzione } from "./tablet-menu";
 import { SegnaRegistrataAManoForm } from "./SegnaRegistrataAManoForm";
 import styles from "../../torneo.module.css";
@@ -27,6 +27,8 @@ export type GaraConTablet = {
   // referto respinto, e il form manuale dove registrare a mano.
   chiusura: "REGISTRATA" | "CHIUSA_NON_REGISTRATA" | "REGISTRATA_A_MANO" | null;
   motivo: string | null;
+  // Story 5.7: il PDF del referto firmato e' archiviato (l'URL si genera solo al click).
+  pdf: boolean;
   respinto: { set: { casa: number; ospite: number }[]; refertista: string } | null;
   hrefForm: string;
 };
@@ -46,6 +48,15 @@ function StatoChiusura({ gara }: { gara: GaraConTablet & { chiusura: NonNullable
         <strong>{ETICHETTA_CHIUSURA[gara.chiusura]}</strong>
         {gara.tablet ? ` (tablet ${nomeTablet(gara.tablet.email)})` : ""}
       </p>
+      {gara.pdf ? (
+        <form action={scaricaRefertoPdfAction.bind(null, gara.id)}>
+          <button type="submit" className={styles.bottoneCompatto}>
+            Scarica il PDF
+          </button>
+        </form>
+      ) : (
+        <p>PDF non ancora arrivato</p>
+      )}
       {nonRegistrata && (
         <>
           {gara.motivo && (
