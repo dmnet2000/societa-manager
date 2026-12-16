@@ -4,6 +4,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // file a parte per non appesantire actions.test.ts. Le altre dipendenze di
 // actions.ts non servono a questa Server Action: i mock restano minimi.
 vi.mock("server-only", () => ({}));
+const pulisciMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/referto-in-corso", () => ({ pulisciRefertoInCorsoSenzaErrori: pulisciMock }));
 
 const requireRuoloMock = vi.fn();
 const trovaPartitaTorneoPerIdMock = vi.fn();
@@ -200,6 +202,24 @@ describe("segnaRegistrataAManoAction", () => {
     expect(requireRuoloMock).toHaveBeenCalledWith(["ADMIN", "DIRIGENTE"]);
     expect(segnaRegistrataAManoMock).toHaveBeenCalledWith("p1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/app/torneo/ed1/tablet");
+  });
+
+  it("story 5.8: dopo count 1 chiama la pulizia della gara", async () => {
+    pulisciMock.mockResolvedValue(true);
+    expect(await segnaRegistrataAManoAction(undefined, dati())).toEqual({ success: true });
+    expect(pulisciMock).toHaveBeenCalledTimes(1);
+    expect(pulisciMock).toHaveBeenCalledWith("p1");
+  });
+
+  it("story 5.8: una pulizia fallita non cambia l'esito", async () => {
+    pulisciMock.mockResolvedValue(false);
+    expect(await segnaRegistrataAManoAction(undefined, dati())).toEqual({ success: true });
+  });
+
+  it("story 5.8: con count 0 nessuna pulizia", async () => {
+    segnaRegistrataAManoMock.mockResolvedValue({ count: 0 });
+    await segnaRegistrataAManoAction(undefined, dati());
+    expect(pulisciMock).not.toHaveBeenCalled();
   });
 
   it("ruolo non ammesso: FORBIDDEN e nessuna scrittura", async () => {
