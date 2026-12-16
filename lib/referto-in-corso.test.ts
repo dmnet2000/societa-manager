@@ -11,9 +11,15 @@ vi.mock("@/lib/prisma", () => ({
   prisma: { $queryRaw: queryRawMock, partitaTorneo: { findUnique: findUniqueMock } },
 }));
 
-const { salvaRisultatoSet, salvaBackup, leggiBackup, garaRegistrata, backupConfermato } = await import(
-  "./referto-in-corso"
-);
+const {
+  salvaRisultatoSet,
+  salvaBackup,
+  leggiBackup,
+  garaRegistrata,
+  backupConfermato,
+  pulisciRefertoInCorso,
+  pulisciRefertoInCorsoSenzaErrori,
+} = await import("./referto-in-corso");
 
 const RICHIESTA = {
   registroId: "123e4567-e89b-42d3-a456-426614174000",
@@ -25,13 +31,13 @@ const RICHIESTA = {
 /** Edizione e gara "p-1" nel database finto, e l'SQL di Postgres eseguito su SQLite (senza il lock). */
 function conEdizione(db: { exec(sql: string): void; prepare(sql: string): { all(...v: (string | number)[]): unknown[] } }) {
   db.exec(`CREATE TABLE "edizioni_torneo" ("id" TEXT, "datiRefertoCancellatiIl" TEXT);
-    CREATE TABLE "partite_torneo" ("id" TEXT, "edizioneTorneoId" TEXT);
+    CREATE TABLE "partite_torneo" ("id" TEXT, "edizioneTorneoId" TEXT, "refertoRegistroId" TEXT);
     INSERT INTO "edizioni_torneo" VALUES ('e-1', NULL);
-    INSERT INTO "partite_torneo" VALUES ('p-1', 'e-1');`);
+    INSERT INTO "partite_torneo" VALUES ('p-1', 'e-1', NULL);`);
   queryRawMock.mockImplementation(async (stringhe: readonly string[], ...valori: (string | number)[]) => {
     const sql = stringhe
       .join("?")
-      .replace("FOR SHARE OF e", "")
+      .replace("FOR SHARE OF e, p", "")
       .replace("gen_random_uuid()::text", "hex(randomblob(16))")
       .replaceAll("now()", "CURRENT_TIMESTAMP");
     return db.prepare(sql).all(...valori);
@@ -93,6 +99,10 @@ describe("salvaRisultatoSet: regola per epoca e seqFinale", () => {
       "seqFinale" INTEGER, "registroId" TEXT, "epoca" INTEGER, "createdAt" TEXT, "updatedAt" TEXT,
       UNIQUE ("partitaTorneoId", "numeroSet"))`);
     conEdizione(db);
+    chiudiGara = () => {
+      db.exec(`UPDATE "partite_torneo" SET "refertoRegistroId" = 'r'`);
+      findUniqueMock.mockResolvedValue({ refertoRegistroId: "r" });
+    };
     cancellaEdizione = () => {
       db.exec(`UPDATE "edizioni_torneo" SET "datiRefertoCancellatiIl" = 'ora';
         DELETE FROM "risultati_set_referto";`);
@@ -101,12 +111,23 @@ describe("salvaRisultatoSet: regola per epoca e seqFinale", () => {
   });
 
   let cancellaEdizione = () => {};
+  let chiudiGara = () => {};
 
   it("story 5.7: dopo la cancellazione dell'Edizione non si inserisce nulla e torna null", async () => {
     await salva(2, 25, 50);
     cancellaEdizione();
     await expect(salva(2, 27, 90)).resolves.toBeNull();
     await expect(salva(3, 27, 10)).resolves.toBeNull();
+  });
+
+  it("story 5.8: dopo il marcatore e la pulizia un invio tardivo non ricrea la riga e torna null", async () => {
+    chiudiGara();
+    await expect(salva(2, 25, 50)).resolves.toBeNull();
+    const sql = (queryRawMock.mock.calls[0]![0] as string[]).join("?");
+    expect(sql).toContain('AND p."refertoRegistroId" IS NULL');
+    expect(sql).toContain("FOR SHARE OF e, p");
+    const righe = await queryRawMock(['SELECT * FROM "risultati_set_referto"']);
+    expect(righe).toHaveLength(0);
   });
 
   it("story 5.7: nessuna riga e Edizione non cancellata: lancia come prima", async () => {
@@ -298,11 +319,105 @@ describe("salvaBackup: regola dell'upsert e Edizione cancellata (story 5.7)", ()
     expect(db.prepare(`SELECT * FROM "backup_referto"`).all()).toHaveLength(0);
   });
 
+  it("story 5.8: marcatore presente e righe gia' pulite: nessuna riga inserita, esito chiusa", async () => {
+    db.exec(`UPDATE "partite_torneo" SET "refertoRegistroId" = 'r'`);
+    findUniqueMock.mockResolvedValue({ refertoRegistroId: "r" });
+    await expect(salva(2, 50)).resolves.toEqual({ esito: "chiusa" });
+    expect(db.prepare(`SELECT * FROM "backup_referto"`).all()).toHaveLength(0);
+  });
+
+  it("story 5.8: marcatore presente e riga non ancora pulita: chiusa, la riga non cambia", async () => {
+    await salva(2, 50);
+    db.exec(`UPDATE "partite_torneo" SET "refertoRegistroId" = 'r'`);
+    findUniqueMock.mockResolvedValue({ refertoRegistroId: "r" });
+    await expect(salva(2, 90)).resolves.toEqual({ esito: "chiusa" });
+    expect(db.prepare(`SELECT "ultimoSeq" AS s FROM "backup_referto"`).all()).toEqual([{ s: 50 }]);
+  });
+
+  it("story 5.8: il marcatore si controlla nella stessa istruzione dell'INSERT, col lock sulla partita", async () => {
+    await salva(2, 50);
+    const sql = (queryRawMock.mock.calls[0]![0] as string[]).join("?");
+    expect(sql).toContain('AND p."refertoRegistroId" IS NULL');
+    expect(sql).toContain("FOR SHARE OF e, p");
+  });
+
   it("l'Edizione si legge con FOR SHARE nella stessa istruzione dell'INSERT", async () => {
     await salva(2, 50);
     const sql = (queryRawMock.mock.calls[0]![0] as string[]).join("?");
     expect(sql).toContain("FOR SHARE OF e");
     expect(sql).toContain('INSERT INTO "backup_referto"');
     expect(sql).toContain('FROM "edizione"');
+  });
+});
+
+describe("pulisciRefertoInCorso (story 5.8)", () => {
+  beforeEach(() => vi.resetAllMocks());
+  const ID = "garaDaPulire";
+
+  it("una sola istruzione con condizione completa, letterali dell'enum e solo garaId come parametro", async () => {
+    queryRawMock.mockResolvedValueOnce([{ backup: 1, set: 3 }]);
+    await expect(pulisciRefertoInCorso(ID)).resolves.toEqual({ backup: 1, set: 3 });
+    expect(queryRawMock).toHaveBeenCalledTimes(1);
+    const [stringhe, ...valori] = queryRawMock.mock.calls[0] as [string[], ...unknown[]];
+    expect(valori).toEqual([ID]);
+    const sql = stringhe.join("?").replace(/\s+/g, " ");
+    expect(sql).toContain('WITH "gara" AS ( SELECT "id" FROM "partite_torneo" WHERE "id" = ?');
+    expect(sql).toContain('"refertoRegistroId" IS NOT NULL');
+    expect(sql).toContain(
+      `("refertoStatoChiusura" IS NULL OR "refertoStatoChiusura" IN ('REGISTRATA', 'REGISTRATA_A_MANO'))`
+    );
+    expect(sql).toContain('"refertoPdfPercorso" IS NOT NULL');
+    expect(sql).toContain('"refertoPdfArchiviatoIl" IS NOT NULL');
+    expect(sql).toContain('DELETE FROM "backup_referto" b USING "gara"');
+    expect(sql).toContain('DELETE FROM "risultati_set_referto" r USING "gara"');
+    expect(sql).not.toContain("CHIUSA_NON_REGISTRATA");
+  });
+
+  it("la seconda volta restituisce 0 e 0", async () => {
+    queryRawMock.mockResolvedValueOnce([{ backup: 0, set: 0 }]);
+    await expect(pulisciRefertoInCorso(ID)).resolves.toEqual({ backup: 0, set: 0 });
+  });
+
+  it.each([
+    ["REGISTRATA", true, true],
+    ["REGISTRATA", false, false],
+    ["REGISTRATA_A_MANO", true, true],
+    ["REGISTRATA_A_MANO", false, false],
+    ["CHIUSA_NON_REGISTRATA", true, false],
+    ["CHIUSA_NON_REGISTRATA", false, false],
+    [null, true, true],
+    [null, false, false],
+  ])("condizione eseguita su SQLite: stato %s, PDF %s", async (stato, pdf, daPulire) => {
+    queryRawMock.mockResolvedValueOnce([{ backup: 0, set: 0 }]);
+    await pulisciRefertoInCorso(ID);
+    const sql = (queryRawMock.mock.calls[0]![0] as string[]).join("?");
+    const select = /WITH "gara" AS \(([\s\S]*?)\n {4}\),/.exec(sql)![1]!;
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE "partite_torneo" ("id" TEXT, "refertoRegistroId" TEXT, "refertoStatoChiusura" TEXT,
+      "refertoPdfPercorso" TEXT, "refertoPdfArchiviatoIl" TEXT)`);
+    db.prepare(`INSERT INTO "partite_torneo" VALUES (?, 'r', ?, ?, ?)`).run(
+      ID,
+      stato,
+      pdf ? "percorso" : null,
+      pdf ? "ora" : null
+    );
+    expect(db.prepare(select).all(ID)).toHaveLength(daPulire ? 1 : 0);
+    db.exec(`UPDATE "partite_torneo" SET "refertoRegistroId" = NULL`);
+    expect(db.prepare(select).all(ID)).toHaveLength(0);
+  });
+
+  it("lancia se il database fallisce", async () => {
+    queryRawMock.mockRejectedValueOnce(new Error("db"));
+    await expect(pulisciRefertoInCorso(ID)).rejects.toThrow();
+  });
+
+  it("la versione senza errori non lancia e scrive solo il codice e l'id", async () => {
+    const spia = vi.spyOn(console, "error").mockImplementation(() => {});
+    queryRawMock.mockRejectedValueOnce(new Error("dettaglio con dati"));
+    await expect(pulisciRefertoInCorsoSenzaErrori(ID)).resolves.toBe(false);
+    expect(spia.mock.calls).toEqual([[`referto motivo=PULIZIA_REFERTO id=${ID}`]]);
+    queryRawMock.mockResolvedValueOnce([{ backup: 1, set: 1 }]);
+    await expect(pulisciRefertoInCorsoSenzaErrori(ID)).resolves.toBe(true);
+    spia.mockRestore();
   });
 });

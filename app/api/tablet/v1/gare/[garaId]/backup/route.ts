@@ -58,6 +58,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ gara
   const { garaId } = preambolo.params;
 
   try {
+    // Story 5.8: su una gara chiusa niente blob e niente `null`, che per un
+    // tablet senza registro e con l'elenco vecchio vorrebbe dire pre-gara.
+    if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const backup = await leggiBackup(garaId);
     const corpo: RispostaLeggiBackup = { backup };
     return rispostaJsonTablet(corpo);

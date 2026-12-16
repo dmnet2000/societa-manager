@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireRuolo } from "@/lib/auth/require-ruolo";
 import { createClient } from "@/lib/supabase/server";
 import { salvaRosaSquadra } from "@/lib/rose-gara";
+import { pulisciRefertoInCorsoSenzaErrori } from "@/lib/referto-in-corso";
 import { leggiModuloRosa, type InseritiRosa } from "@/lib/rose-modulo";
 import { RosaForbiddenError, RosaValidationError, cancellaRoseEdizione } from "@/lib/db-rls/rosa";
 import { caricaVolantinoTorneo } from "@/lib/storage/volantino-torneo";
@@ -2219,6 +2220,8 @@ export async function segnaRegistrataAManoAction(
         error: { code: "VALIDATION", message: "La gara non risulta più chiusa e non registrata." },
       };
     }
+    // Story 5.8: ora e' registrata; se il PDF c'e' gia', via backup e risultati dei set.
+    await pulisciRefertoInCorsoSenzaErrori(id);
     revalidatePath(`/app/torneo/${edizioneTorneoId}/tablet`);
   } catch (err) {
     console.error(err);

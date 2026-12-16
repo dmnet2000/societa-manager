@@ -14,6 +14,7 @@ import {
   rimuoviPrenotazioneSlotTorneo,
   trovaSlotPrenotato,
 } from "@/lib/torneo";
+import { pulisciRefertoInCorsoSenzaErrori } from "@/lib/referto-in-corso";
 import {
   risultatoValido,
   esitoPartita,
@@ -433,7 +434,12 @@ export async function registraRisultatoPartitaTorneo({
   }
   // Story 5.3: il form su una gara respinta dal referto la porta a "registrata a
   // mano" (updateMany condizionata allo stato: altrove non scrive nulla).
-  if (!referto) await segnaRegistrataAMano(id);
+  // Story 5.8: e, se il PDF e' gia' archiviato, pulisce backup e risultati dei
+  // set (decide l'SQL). Un errore della pulizia non fa fallire il salvataggio.
+  if (!referto) {
+    await segnaRegistrataAMano(id);
+    await pulisciRefertoInCorsoSenzaErrori(id);
+  }
 
   // spec-20-4: side-effect di generazione automatica delle finali - SOLO se
   // la partita appena salvata e' davvero una semifinale.
