@@ -8,7 +8,7 @@ import {
   type RichiestaPdfReferto,
   type RispostaPdfReferto,
 } from "@/lib/api-tablet/contratto";
-import { autorizzaRichiestaGara, leggiCorpoJson } from "@/lib/api-tablet/richiesta-gara";
+import { autorizzaRichiestaGara } from "@/lib/api-tablet/richiesta-gara";
 import {
   erroreInternoTablet,
   rispostaErroreTablet,
@@ -31,6 +31,43 @@ import { segnaPdfArchiviato, trovaGaraPerPdfReferto } from "@/lib/torneo";
 
 // Margine per gli altri campi del JSON attorno al base64.
 const MARGINE_CORPO = 1024;
+const CORPO_MASSIMO = LUNGHEZZA_MASSIMA_PDF_BASE64 + MARGINE_CORPO;
+
+function troppoGrande(): NextResponse {
+  return rispostaErroreTablet("VALIDATION", "PDF troppo grande.", 400);
+}
+
+// Il corpo come JSON, letto al piu' fino a CORPO_MASSIMO byte. Content-Length
+// serve solo a rifiutare prima di leggere: se manca o non e' un numero (corpo a
+// blocchi, altro client) la richiesta si accetta e il limite vale sui byte letti.
+async function leggiCorpoLimitato(
+  request: Request
+): Promise<{ ok: true; json: unknown } | { ok: false; risposta: NextResponse }> {
+  const dichiarata = request.headers.get("content-length")?.trim();
+  if (dichiarata !== undefined && /^[0-9]+$/.test(dichiarata) && Number(dichiarata) > CORPO_MASSIMO) {
+    return { ok: false, risposta: troppoGrande() };
+  }
+  if (request.body === null) return { ok: false, risposta: nonValido() };
+  const lettore = request.body.getReader();
+  const decodifica = new TextDecoder();
+  let testo = "";
+  let letti = 0;
+  try {
+    for (;;) {
+      const { done, value } = await lettore.read();
+      if (done) break;
+      letti += value.byteLength;
+      if (letti > CORPO_MASSIMO) {
+        void lettore.cancel().catch(() => {});
+        return { ok: false, risposta: troppoGrande() };
+      }
+      testo += decodifica.decode(value, { stream: true });
+    }
+    return { ok: true, json: JSON.parse(testo + decodifica.decode()) as unknown };
+  } catch {
+    return { ok: false, risposta: nonValido() };
+  }
+}
 
 function confermato({ registroId, ultimoSeq }: RichiestaPdfReferto): NextResponse {
   const corpo: RispostaPdfReferto = { registroId, ultimoSeq };
@@ -64,13 +101,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
   if (!preambolo.ok) return preambolo.risposta;
   const { garaId } = preambolo.params;
 
-  const dichiarata = Number(request.headers.get("content-length") ?? 0);
-  if (dichiarata > LUNGHEZZA_MASSIMA_PDF_BASE64 + MARGINE_CORPO) {
-    return rispostaErroreTablet("VALIDATION", "PDF troppo grande.", 400);
-  }
-
-  const corpoJson = await leggiCorpoJson(request);
-  if (!corpoJson.ok) return nonValido();
+  const corpoJson = await leggiCorpoLimitato(request);
+  if (!corpoJson.ok) return corpoJson.risposta;
   const richiesta = leggiRichiestaPdfReferto(corpoJson.json);
   if (richiesta === undefined) return nonValido();
   const byte = byteDelPdf(richiesta);

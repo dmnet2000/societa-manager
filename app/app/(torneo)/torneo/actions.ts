@@ -1535,7 +1535,7 @@ export async function cancellaPartiteTorneoAction(
   let pdfRimasti = false;
   if (percorsiPdf.length > 0) {
     try {
-      await rimuoviPdfReferti(await createClient(), percorsiPdf);
+      await rimuoviPdfReferti(await createClient(), percorsiPdf, { verificaNumero: true });
     } catch (err) {
       pdfRimasti = true;
       console.error(

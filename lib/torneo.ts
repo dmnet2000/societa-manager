@@ -920,7 +920,9 @@ export async function trovaGaraPerPdfReferto(id: string) {
 /**
  * Segna il PDF come archiviato, in una sola istruzione: solo per quel
  * marcatore, solo se non c'e' gia' un PDF e solo se l'Edizione non ha i dati
- * del referto cancellati. count 0 = nulla scritto.
+ * del referto cancellati. L'Edizione si legge con FOR SHARE: il lock aspetta un
+ * "Cancella le rose" in corso (e lo fa aspettare), che con una sottoquery
+ * semplice non si vedrebbe prima del suo commit. count 0 = nulla scritto.
  */
 export async function segnaPdfArchiviato(
   id: string,
@@ -928,16 +930,22 @@ export async function segnaPdfArchiviato(
   ultimoSeq: number,
   percorso: string
 ) {
-  return prisma.partitaTorneo.updateMany({
-    where: {
-      id,
-      refertoRegistroId: registroId,
-      refertoUltimoSeq: ultimoSeq,
-      refertoPdfPercorso: null,
-      edizioneTorneo: { datiRefertoCancellatiIl: null },
-    },
-    data: { refertoPdfPercorso: percorso, refertoPdfArchiviatoIl: new Date() },
-  });
+  const count = await prisma.$executeRaw`
+    WITH "edizione" AS (
+      SELECT e."id"
+      FROM "edizioni_torneo" e
+      JOIN "partite_torneo" g ON g."edizioneTorneoId" = e."id"
+      WHERE g."id" = ${id} AND e."datiRefertoCancellatiIl" IS NULL
+      FOR SHARE OF e
+    )
+    UPDATE "partite_torneo"
+    SET "refertoPdfPercorso" = ${percorso}, "refertoPdfArchiviatoIl" = now(), "updatedAt" = now()
+    WHERE "id" = ${id}
+      AND "refertoRegistroId" = ${registroId}
+      AND "refertoUltimoSeq" = ${ultimoSeq}
+      AND "refertoPdfPercorso" IS NULL
+      AND EXISTS (SELECT 1 FROM "edizione")`;
+  return { count };
 }
 
 /** Percorsi dei PDF delle partite di una Categoria (per "Cancella tutte le partite"). */

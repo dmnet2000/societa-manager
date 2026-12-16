@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { HEADER_VERSIONE_APP, LUNGHEZZA_MASSIMA_PDF_BASE64 } from "@/lib/api-tablet/contratto";
+import {
+  HEADER_VERSIONE_APP,
+  LUNGHEZZA_MASSIMA_PDF_BASE64,
+  leggiRichiestaPdfReferto,
+} from "@/lib/api-tablet/contratto";
 
 // Story 5.7: la rotta con contratto, preambolo e modulo dello Storage veri;
 // finti l'autorizzazione, il database delle partite, il client di servizio e
@@ -239,14 +243,69 @@ describe("PUT /api/tablet/v1/gare/{garaId}/pdf-referto", () => {
 
   it("Content-Length oltre il limite: 400 senza leggere il corpo", async () => {
     const request = richiesta({ header: { "content-length": String(LUNGHEZZA_MASSIMA_PDF_BASE64 + 1025) } });
-    const json = vi.spyOn(request, "json");
     expect(await esito(await invia(request))).toEqual({
       status: 400,
       codice: "VALIDATION",
       messaggio: "PDF troppo grande.",
     });
-    expect(json).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
     expect(torneo.trovaGaraPerPdfReferto).not.toHaveBeenCalled();
+  });
+
+  describe.each([
+    ["senza Content-Length", undefined],
+    ["Content-Length non numerico", "abc"],
+    ["Content-Length vuoto", ""],
+    ["Content-Length falso, piu' piccolo del corpo", "10"],
+  ])("%s", (_caso, lunghezza) => {
+    function aBlocchi(sorgente: UnderlyingDefaultSource<Uint8Array>) {
+      return new Request("https://example.test/api/tablet/v1/gare/p-1/pdf-referto?epoca=2", {
+        method: "PUT",
+        headers: {
+          authorization: "Bearer a.b.c",
+          [HEADER_VERSIONE_APP]: "1",
+          ...(lunghezza === undefined ? {} : { "content-length": lunghezza }),
+        },
+        body: new ReadableStream(sorgente),
+        duplex: "half",
+      } as RequestInit);
+    }
+
+    it("un corpo oltre il limite si smette di leggere: 400, nulla scritto", async () => {
+      // Sorgente senza fine: il test finisce solo se la rotta smette di leggere.
+      let prodotti = 0;
+      let annullato = false;
+      const blocco = new Uint8Array(256 * 1024).fill(0x20);
+      const request = aBlocchi({
+        pull(controllo) {
+          prodotti += blocco.byteLength;
+          controllo.enqueue(blocco);
+        },
+        cancel() {
+          annullato = true;
+        },
+      });
+      expect(await esito(await invia(request))).toEqual({
+        status: 400,
+        codice: "VALIDATION",
+        messaggio: "PDF troppo grande.",
+      });
+      expect(prodotti).toBeLessThan(LUNGHEZZA_MASSIMA_PDF_BASE64 + 1024 * 1024);
+      expect(annullato).toBe(true);
+      nullaScritto();
+    });
+
+    it("un PDF valido arrivato in piu' blocchi si archivia", async () => {
+      const byteCorpo = new TextEncoder().encode(JSON.stringify(CORPO));
+      const request = aBlocchi({
+        start(controllo) {
+          for (let i = 0; i < byteCorpo.length; i += 7) controllo.enqueue(byteCorpo.slice(i, i + 7));
+          controllo.close();
+        },
+      });
+      expect((await invia(request)).status).toBe(200);
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it.each([
@@ -277,6 +336,23 @@ describe("PUT /api/tablet/v1/gare/{garaId}/pdf-referto", () => {
     nullaScritto();
   });
 
+  // 5242880 e 5242881 byte hanno la stessa lunghezza in base64: il contratto li
+  // lascia passare entrambi, e il secondo lo ferma solo il controllo dopo la decodifica.
+  it.each([
+    [5 * 1024 * 1024, 200],
+    [5 * 1024 * 1024 + 1, 400],
+  ])("PDF di %i byte: %i, deciso dopo la decodifica", async (lunghezza, status) => {
+    const byte = Buffer.alloc(lunghezza, 0x20);
+    byte.write("%PDF-", 0, "latin1");
+    byte.write("%%EOF", lunghezza - 5, "latin1");
+    const corpo = corpoPer(byte);
+    expect(corpo.pdf.length).toBe(LUNGHEZZA_MASSIMA_PDF_BASE64);
+    expect(leggiRichiestaPdfReferto(corpo)).toBeDefined();
+    const risposta = await chiama({ corpo });
+    expect(risposta.status).toBe(status);
+    expect(uploadMock).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
   it.each([
     ["tablet altrui o epoca vecchia", "RIASSEGNATA", 409],
     ["tablet disattivato", "NON_AUTENTICATO", 401],
@@ -286,9 +362,7 @@ describe("PUT /api/tablet/v1/gare/{garaId}/pdf-referto", () => {
       risposta: NextResponse.json({ error: { code, message: "x" } }, { status }),
     });
     const request = richiesta();
-    const json = vi.spyOn(request, "json");
     expect(await esito(await invia(request))).toMatchObject({ status, codice: code });
-    expect(json).not.toHaveBeenCalled();
     expect(request.bodyUsed).toBe(false);
     nullaScritto();
   });

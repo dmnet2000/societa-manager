@@ -64,6 +64,7 @@ export default async function TabletTorneoPage({
     epoca: g.assegnazioneTablet?.epoca ?? null,
     chiusura: g.refertoStatoChiusura,
     pdf: g.refertoPdfArchiviatoIl != null,
+    pdfCancellato: edizione.datiRefertoCancellatiIl != null,
     motivo: g.refertoMotivoRifiuto,
     respinto: leggiRespinto(g.refertoRespinto),
     hrefForm: `/app/torneo/${g.edizioneTorneoId}/${g.categoriaTorneoId}/${

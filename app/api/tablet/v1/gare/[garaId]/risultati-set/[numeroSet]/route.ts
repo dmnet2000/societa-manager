@@ -39,6 +39,8 @@ export async function PUT(
     // Story 5.2: gara registrata dal referto, controllo dopo il corpo.
     if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const riga = await salvaRisultatoSet(garaId, epoca, numeroSet, richiesta);
+    // Story 5.7: "Cancella le rose" arrivato dopo il controllo qui sopra.
+    if (riga === null) return rispostaGaraChiusa();
     const corpo: RispostaRisultatoSet = riga;
     return rispostaJsonTablet(corpo);
   } catch {

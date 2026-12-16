@@ -29,6 +29,8 @@ export type GaraConTablet = {
   motivo: string | null;
   // Story 5.7: il PDF del referto firmato e' archiviato (l'URL si genera solo al click).
   pdf: boolean;
+  // Story 5.7: "Cancella le rose" ha cancellato i dati del referto dell'Edizione.
+  pdfCancellato: boolean;
   respinto: { set: { casa: number; ospite: number }[]; refertista: string } | null;
   hrefForm: string;
 };
@@ -48,7 +50,9 @@ function StatoChiusura({ gara }: { gara: GaraConTablet & { chiusura: NonNullable
         <strong>{ETICHETTA_CHIUSURA[gara.chiusura]}</strong>
         {gara.tablet ? ` (tablet ${nomeTablet(gara.tablet.email)})` : ""}
       </p>
-      {gara.pdf ? (
+      {gara.pdfCancellato ? (
+        <p>PDF cancellato</p>
+      ) : gara.pdf ? (
         <form action={scaricaRefertoPdfAction.bind(null, gara.id)}>
           <button type="submit" className={styles.bottoneCompatto}>
             Scarica il PDF

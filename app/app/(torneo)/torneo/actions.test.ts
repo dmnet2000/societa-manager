@@ -2166,7 +2166,9 @@ describe("cancellaPartiteTorneoAction", () => {
     it("legge i percorsi prima della deleteMany e li rimuove dopo", async () => {
       percorsiPdfCategoriaMock.mockResolvedValue(["e/a.pdf", "e/b.pdf"]);
       expect(await chiama()).toEqual({ success: true });
-      expect(rimuoviPdfRefertiMock).toHaveBeenCalledWith({}, ["e/a.pdf", "e/b.pdf"]);
+      expect(rimuoviPdfRefertiMock).toHaveBeenCalledWith({}, ["e/a.pdf", "e/b.pdf"], {
+        verificaNumero: true,
+      });
       const ordine = [
         percorsiPdfCategoriaMock.mock.invocationCallOrder[0]!,
         cancellaPartiteTorneoMock.mock.invocationCallOrder[0]!,

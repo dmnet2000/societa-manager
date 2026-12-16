@@ -36,14 +36,24 @@ export async function caricaPdfReferto(
   if (error) throw new ErroreArchivioPdf("caricamento");
 }
 
+/**
+ * Rimuove i percorsi indicati. Con `verificaNumero` (sessione di un utente) e'
+ * un fallimento anche una risposta con meno file cancellati di quelli chiesti:
+ * con una DELETE negata dalla RLS lo Storage risponde senza errore.
+ */
 export async function rimuoviPdfReferti(
   supabase: SupabaseClient,
-  percorsi: readonly string[]
+  percorsi: readonly string[],
+  { verificaNumero = false }: { verificaNumero?: boolean } = {}
 ): Promise<void> {
+  let incompleta = false;
   for (let i = 0; i < percorsi.length; i += PAGINA) {
-    const { error } = await supabase.storage.from(BUCKET).remove(percorsi.slice(i, i + PAGINA));
+    const blocco = percorsi.slice(i, i + PAGINA);
+    const { data, error } = await supabase.storage.from(BUCKET).remove(blocco);
     if (error) throw new ErroreArchivioPdf("cancellazione");
+    if (verificaNumero && (data?.length ?? 0) < blocco.length) incompleta = true;
   }
+  if (incompleta) throw new ErroreArchivioPdf("cancellazione incompleta");
 }
 
 /**

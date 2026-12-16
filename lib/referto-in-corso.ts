@@ -29,6 +29,15 @@ export async function garaRegistrata(garaId: string): Promise<boolean> {
   return partita?.refertoRegistroId != null || partita?.edizioneTorneo?.datiRefertoCancellatiIl != null;
 }
 
+/** Story 5.7: l'Edizione della gara ha i dati del referto cancellati ("Cancella le rose"). */
+export async function datiRefertoCancellati(garaId: string): Promise<boolean> {
+  const partita = await prisma.partitaTorneo.findUnique({
+    where: { id: garaId },
+    select: { edizioneTorneo: { select: { datiRefertoCancellatiIl: true } } },
+  });
+  return partita?.edizioneTorneo?.datiRefertoCancellatiIl != null;
+}
+
 /** Story 5.2: c'e' il backup di quel registro, con quell'epoca e fino a quell'evento. */
 export async function backupConfermato(
   garaId: string,
@@ -63,18 +72,30 @@ type RigaRisultato = {
 // vecchio non cambiano nulla. Tutto in una sola istruzione atomica. Se la WHERE esclude l'aggiornamento
 // RETURNING non restituisce righe e si legge quella salvata. Restituisce
 // sempre la riga salvata sul server.
+// Story 5.7: nella stessa istruzione si legge l'Edizione con FOR SHARE. Il lock
+// aspetta un "Cancella le rose" in corso (e lo fa aspettare): dopo la
+// cancellazione la CTE e' vuota, non si inserisce nulla e si restituisce `null`.
 export async function salvaRisultatoSet(
   garaId: string,
   epoca: number,
   numeroSet: number,
   richiesta: RichiestaRisultatoSet
-): Promise<RispostaRisultatoSet> {
+): Promise<RispostaRisultatoSet | null> {
   const { registroId, casa, ospite, seqFinale } = richiesta;
   const scritte = await prisma.$queryRaw<RigaRisultato[]>`
+    WITH "edizione" AS (
+      SELECT e."id"
+      FROM "edizioni_torneo" e
+      JOIN "partite_torneo" p ON p."edizioneTorneoId" = e."id"
+      WHERE p."id" = ${garaId} AND e."datiRefertoCancellatiIl" IS NULL
+      FOR SHARE OF e
+    )
     INSERT INTO "risultati_set_referto"
       ("id", "partitaTorneoId", "numeroSet", "casa", "ospite", "seqFinale", "registroId", "epoca", "createdAt", "updatedAt")
-    VALUES
-      (gen_random_uuid()::text, ${garaId}, ${numeroSet}, ${casa}, ${ospite}, ${seqFinale}, ${registroId}, ${epoca}, now(), now())
+    SELECT
+      gen_random_uuid()::text, ${garaId}, ${numeroSet}, ${casa}, ${ospite}, ${seqFinale}, ${registroId}, ${epoca}, now(), now()
+    FROM "edizione"
+    WHERE true
     ON CONFLICT ("partitaTorneoId", "numeroSet") DO UPDATE SET
       "casa" = EXCLUDED."casa",
       "ospite" = EXCLUDED."ospite",
@@ -94,7 +115,10 @@ export async function salvaRisultatoSet(
       WHERE "partitaTorneoId" = ${garaId} AND "numeroSet" = ${numeroSet}`;
     riga = esistenti[0];
   }
-  if (riga === undefined) throw new Error("risultato set non trovato dopo l'upsert");
+  if (riga === undefined) {
+    if (await datiRefertoCancellati(garaId)) return null;
+    throw new Error("risultato set non trovato dopo l'upsert");
+  }
   return {
     numeroSet: Number(riga.numeroSet),
     casa: Number(riga.casa),
@@ -115,7 +139,9 @@ type RigaBackup = {
 export type EsitoSalvaBackup =
   | { readonly esito: "ok"; readonly salvato: RispostaBackup }
   | { readonly esito: "conflitto" }
-  | { readonly esito: "hash-errato" };
+  | { readonly esito: "hash-errato" }
+  // Story 5.7: Edizione con i dati del referto cancellati, nulla scritto.
+  | { readonly esito: "chiusa" };
 
 function sha256Hex(testo: string): string {
   return createHash("sha256").update(testo, "utf8").digest("hex");
@@ -127,7 +153,8 @@ function sha256Hex(testo: string): string {
 // corrente diventa il registro attivo) oppure se e' la stessa epoca, lo stesso
 // registroId e ultimoSeq maggiore. Se non si scrive, si legge la riga salvata:
 // stessa epoca e registroId diverso -> conflitto, altrimenti ok con il salvato.
-// Il blob contiene nomi: mai nei log.
+// Story 5.7: come per i risultati dei set, l'Edizione si legge con FOR SHARE
+// nella stessa istruzione. Il blob contiene nomi: mai nei log.
 export async function salvaBackup(
   garaId: string,
   epoca: number,
@@ -137,10 +164,19 @@ export async function salvaBackup(
   if (sha256Hex(blob) !== hash) return { esito: "hash-errato" };
 
   const scritte = await prisma.$queryRaw<{ registroId: string; ultimoSeq: number }[]>`
+    WITH "edizione" AS (
+      SELECT e."id"
+      FROM "edizioni_torneo" e
+      JOIN "partite_torneo" p ON p."edizioneTorneoId" = e."id"
+      WHERE p."id" = ${garaId} AND e."datiRefertoCancellatiIl" IS NULL
+      FOR SHARE OF e
+    )
     INSERT INTO "backup_referto"
       ("id", "partitaTorneoId", "registroId", "epoca", "ultimoSeq", "hash", "blob", "createdAt", "updatedAt")
-    VALUES
-      (gen_random_uuid()::text, ${garaId}, ${registroId}, ${epoca}, ${ultimoSeq}, ${hash}, ${blob}, now(), now())
+    SELECT
+      gen_random_uuid()::text, ${garaId}, ${registroId}, ${epoca}, ${ultimoSeq}, ${hash}, ${blob}, now(), now()
+    FROM "edizione"
+    WHERE true
     ON CONFLICT ("partitaTorneoId") DO UPDATE SET
       "registroId" = EXCLUDED."registroId",
       "epoca" = EXCLUDED."epoca",
@@ -166,7 +202,10 @@ export async function salvaBackup(
     FROM "backup_referto"
     WHERE "partitaTorneoId" = ${garaId}`;
   const esistente = esistenti[0];
-  if (esistente === undefined) throw new Error("backup non trovato dopo l'upsert");
+  if (esistente === undefined) {
+    if (await datiRefertoCancellati(garaId)) return { esito: "chiusa" };
+    throw new Error("backup non trovato dopo l'upsert");
+  }
   if (Number(esistente.epoca) === epoca && esistente.registroId !== registroId) {
     return { esito: "conflitto" };
   }

@@ -36,8 +36,11 @@ const slotDeleteManyMock = vi.fn();
 const palestraFindManyMock = vi.fn();
 const campoFindUniqueMock = vi.fn();
 
+const executeRawMock = vi.fn();
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $executeRaw: executeRawMock,
     edizioneTorneo: {
       findMany: edizioneFindManyMock,
       findUnique: edizioneFindUniqueMock,
@@ -1465,20 +1468,20 @@ describe("PDF del referto (story 5.7)", () => {
     partitaFindUniqueMock.mockReset();
   });
 
-  it("segnaPdfArchiviato: una sola updateMany condizionata a marcatore, assenza del PDF ed Edizione non cancellata", async () => {
-    partitaUpdateManyMock.mockResolvedValue({ count: 1 });
-    await segnaPdfArchiviato("g-1", "reg-1", 90, "e-1/g-1.pdf");
-    expect(partitaUpdateManyMock).toHaveBeenCalledTimes(1);
-    expect(partitaUpdateManyMock).toHaveBeenCalledWith({
-      where: {
-        id: "g-1",
-        refertoRegistroId: "reg-1",
-        refertoUltimoSeq: 90,
-        refertoPdfPercorso: null,
-        edizioneTorneo: { datiRefertoCancellatiIl: null },
-      },
-      data: { refertoPdfPercorso: "e-1/g-1.pdf", refertoPdfArchiviatoIl: expect.any(Date) },
-    });
+  it.each([0, 1])("segnaPdfArchiviato: una sola istruzione con l'Edizione letta FOR SHARE, count %i", async (righe) => {
+    executeRawMock.mockReset();
+    executeRawMock.mockResolvedValue(righe);
+    await expect(segnaPdfArchiviato("g-1", "reg-1", 90, "e-1/g-1.pdf")).resolves.toEqual({ count: righe });
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
+    expect(partitaUpdateManyMock).not.toHaveBeenCalled();
+    const [stringhe, ...valori] = executeRawMock.mock.calls[0] as [string[], ...unknown[]];
+    expect(valori).toEqual(["g-1", "e-1/g-1.pdf", "g-1", "reg-1", 90]);
+    const sql = stringhe.join("?").split(/[ \r\n]+/).join(" ");
+    expect(sql).toContain('e."datiRefertoCancellatiIl" IS NULL FOR SHARE OF e');
+    expect(sql).toContain('"refertoRegistroId" = ?');
+    expect(sql).toContain('"refertoUltimoSeq" = ?');
+    expect(sql).toContain('"refertoPdfPercorso" IS NULL');
+    expect(sql).toContain('EXISTS (SELECT 1 FROM "edizione")');
   });
 
   it("percorsiPdfCategoria: solo i percorsi non nulli della Categoria", async () => {

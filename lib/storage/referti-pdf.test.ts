@@ -76,6 +76,35 @@ describe("referti-pdf", () => {
     await expect(rimuoviPdfReferti(client, ["e/1.pdf"])).rejects.toThrow();
   });
 
+  describe("rimuoviPdfReferti con la sessione dell'utente", () => {
+    const sessione = { verificaNumero: true };
+    it.each([
+      ["nessun file cancellato", []],
+      ["solo uno dei due", [{ name: "e/1.pdf" }]],
+      ["data assente", null],
+    ])("%s: lancia", async (_caso, data) => {
+      remove.mockResolvedValue({ data, error: null });
+      await expect(rimuoviPdfReferti(client, ["e/1.pdf", "e/2.pdf"], sessione)).rejects.toThrow();
+    });
+
+    it("tutti cancellati: non lancia", async () => {
+      bucketCon(["e/1.pdf", "e/2.pdf"]);
+      await expect(rimuoviPdfReferti(client, ["e/1.pdf", "e/2.pdf"], sessione)).resolves.toBeUndefined();
+    });
+
+    it("un blocco incompleto non ferma i successivi", async () => {
+      const percorsi = Array.from({ length: 150 }, (_, i) => `e/${i}.pdf`);
+      const file = bucketCon(percorsi.slice(1));
+      await expect(rimuoviPdfReferti(client, percorsi, sessione)).rejects.toThrow();
+      expect(file.size).toBe(0);
+    });
+
+    it("client di servizio (senza opzione): invariato", async () => {
+      remove.mockResolvedValue({ data: [], error: null });
+      await expect(rimuoviPdfReferti(client, ["e/1.pdf"])).resolves.toBeUndefined();
+    });
+  });
+
   describe("cancellaPdfEdizione", () => {
     it("prefisso vuoto: nessun file", async () => {
       bucketCon([]);
