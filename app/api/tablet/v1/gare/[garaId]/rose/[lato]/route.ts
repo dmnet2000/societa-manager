@@ -6,10 +6,12 @@ import {
   clientSupabaseTabletOErrore,
   erroreInternoTablet,
   rispostaErroreTablet,
+  rispostaGaraChiusa,
   rispostaJsonTablet,
   rispostaRoseNonConsentite,
 } from "@/lib/api-tablet/risposta-errore";
 import { RosaForbiddenError, RosaValidationError } from "@/lib/db-rls/rosa";
+import { datiRefertoCancellati } from "@/lib/referto-in-corso";
 import { salvaRosaGara } from "@/lib/rose-gara";
 
 // PUT /api/tablet/v1/gare/{garaId}/rose/{lato}?epoca=N: salva la rosa di un
@@ -45,6 +47,8 @@ export async function PUT(
   }
 
   try {
+    // Story 5.7: dopo "Cancella le rose" un tablet rimasto offline non ricrea la rosa.
+    if (await datiRefertoCancellati(garaId)) return rispostaGaraChiusa();
     const client = clientSupabaseTabletOErrore(autorizzazione.jwt);
     if (!client.ok) return client.risposta;
     const { supabase } = client;

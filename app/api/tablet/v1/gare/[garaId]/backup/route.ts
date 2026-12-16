@@ -31,6 +31,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
     // Story 5.2: gara registrata dal referto, controllo dopo il corpo.
     if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const esito = await salvaBackup(garaId, epoca, richiesta);
+    // Story 5.7: "Cancella le rose" arrivato dopo il controllo qui sopra.
+    if (esito.esito === "chiusa") return rispostaGaraChiusa();
     if (esito.esito === "hash-errato") {
       return rispostaErroreTablet("VALIDATION", "Il codice di controllo del backup non coincide.", 400);
     }

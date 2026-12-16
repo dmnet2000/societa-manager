@@ -7,6 +7,9 @@ vi.mock("server-only", () => ({}));
 const autorizzaMock = vi.fn();
 const creaClientMock = vi.fn();
 const salvaRosaGaraMock = vi.fn();
+const datiCancellatiMock = vi.fn();
+
+vi.mock("@/lib/referto-in-corso", () => ({ datiRefertoCancellati: datiCancellatiMock }));
 
 vi.mock("@/lib/api-tablet/gare-tablet", () => ({ autorizzaGaraTablet: autorizzaMock }));
 vi.mock("@/lib/api-tablet/client-supabase-tablet", () => ({ creaClientSupabaseTablet: creaClientMock }));
@@ -68,6 +71,21 @@ describe("PUT /api/tablet/v1/gare/{garaId}/rose/{lato}", () => {
     });
     const risposta = await PUT(request, { params: Promise.resolve({ garaId: "p-1", lato: "casa" }) });
     expect(risposta.status).toBe(426);
+    expect(salvaRosaGaraMock).not.toHaveBeenCalled();
+  });
+
+  it("story 5.7: Edizione con i dati cancellati: 409 GARA_CHIUSA, nessun salvataggio", async () => {
+    datiCancellatiMock.mockResolvedValue(true);
+    const risposta = await chiama();
+    expect(risposta.status).toBe(409);
+    expect((await risposta.json()).error.code).toBe("GARA_CHIUSA");
+    expect(datiCancellatiMock).toHaveBeenCalledWith("p-1");
+    expect(salvaRosaGaraMock).not.toHaveBeenCalled();
+  });
+
+  it("story 5.7: controllo dell'Edizione fallito: 500, nessun salvataggio", async () => {
+    datiCancellatiMock.mockRejectedValue(new Error("db down"));
+    expect((await chiama()).status).toBe(500);
     expect(salvaRosaGaraMock).not.toHaveBeenCalled();
   });
 

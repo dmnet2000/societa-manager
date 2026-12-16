@@ -36,8 +36,11 @@ const slotDeleteManyMock = vi.fn();
 const palestraFindManyMock = vi.fn();
 const campoFindUniqueMock = vi.fn();
 
+const executeRawMock = vi.fn();
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    $executeRaw: executeRawMock,
     edizioneTorneo: {
       findMany: edizioneFindManyMock,
       findUnique: edizioneFindUniqueMock,
@@ -130,6 +133,10 @@ const {
   aggiornaRisultatoRefertoPartitaTorneo,
   segnaChiusuraNonRegistrata,
   segnaRegistrataAMano,
+  trovaGaraPerPdfReferto,
+  segnaPdfArchiviato,
+  percorsiPdfCategoria,
+  trovaPdfReferto,
   elencaSlotTorneoLiberi,
   prenotaSlotTorneo,
   rimuoviPrenotazioneSlotTorneo,
@@ -1451,5 +1458,56 @@ describe("segnaChiusuraNonRegistrata e segnaRegistrataAMano (story 5.3)", () => 
       where: { id: "partita-1", refertoStatoChiusura: "CHIUSA_NON_REGISTRATA" },
       data: { refertoStatoChiusura: "REGISTRATA_A_MANO" },
     });
+  });
+});
+
+describe("PDF del referto (story 5.7)", () => {
+  beforeEach(() => {
+    partitaUpdateManyMock.mockReset();
+    partitaFindManyMock.mockReset();
+    partitaFindUniqueMock.mockReset();
+  });
+
+  it.each([0, 1])("segnaPdfArchiviato: una sola istruzione con l'Edizione letta FOR SHARE, count %i", async (righe) => {
+    executeRawMock.mockReset();
+    executeRawMock.mockResolvedValue(righe);
+    await expect(segnaPdfArchiviato("g-1", "reg-1", 90, "e-1/g-1.pdf")).resolves.toEqual({ count: righe });
+    expect(executeRawMock).toHaveBeenCalledTimes(1);
+    expect(partitaUpdateManyMock).not.toHaveBeenCalled();
+    const [stringhe, ...valori] = executeRawMock.mock.calls[0] as [string[], ...unknown[]];
+    expect(valori).toEqual(["g-1", "e-1/g-1.pdf", "g-1", "reg-1", 90]);
+    const sql = stringhe.join("?").split(/[ \r\n]+/).join(" ");
+    expect(sql).toContain('e."datiRefertoCancellatiIl" IS NULL FOR SHARE OF e');
+    expect(sql).toContain('"refertoRegistroId" = ?');
+    expect(sql).toContain('"refertoUltimoSeq" = ?');
+    expect(sql).toContain('"refertoPdfPercorso" IS NULL');
+    expect(sql).toContain('EXISTS (SELECT 1 FROM "edizione")');
+  });
+
+  it("percorsiPdfCategoria: solo i percorsi non nulli della Categoria", async () => {
+    partitaFindManyMock.mockResolvedValue([{ refertoPdfPercorso: "e/a.pdf" }, { refertoPdfPercorso: "e/b.pdf" }]);
+    await expect(percorsiPdfCategoria("c-1")).resolves.toEqual(["e/a.pdf", "e/b.pdf"]);
+    expect(partitaFindManyMock).toHaveBeenCalledWith({
+      where: { categoriaTorneoId: "c-1", refertoPdfPercorso: { not: null } },
+      select: { refertoPdfPercorso: true },
+    });
+  });
+
+  it("trovaPdfReferto: percorso, numero ed Edizione", async () => {
+    partitaFindUniqueMock.mockResolvedValue(null);
+    await trovaPdfReferto("g-1");
+    expect(partitaFindUniqueMock).toHaveBeenCalledWith({
+      where: { id: "g-1" },
+      select: { refertoPdfPercorso: true, numero: true, edizioneTorneoId: true },
+    });
+  });
+
+  it("trovaGaraPerPdfReferto: legge marcatore, PDF e il flag dell'Edizione, senza nomi", async () => {
+    partitaFindUniqueMock.mockResolvedValue(null);
+    await trovaGaraPerPdfReferto("g-1");
+    const { select } = partitaFindUniqueMock.mock.calls[0]![0];
+    expect(select.edizioneTorneo).toEqual({ select: { datiRefertoCancellatiIl: true } });
+    expect(select.refertoRegistroId).toBe(true);
+    expect(select.refertista).toBeUndefined();
   });
 });

@@ -134,6 +134,10 @@ describe("PUT /api/tablet/v1/gare/{garaId}/backup", () => {
   });
 
   it("409 CONFLITTO con un altro registro nella stessa epoca", async () => {
+    salvaBackupMock.mockResolvedValue({ esito: "chiusa" });
+    const chiusa = await chiamaPut();
+    expect(chiusa.status).toBe(409);
+    expect((await chiusa.json()).error.code).toBe("GARA_CHIUSA");
     salvaBackupMock.mockResolvedValue({ esito: "conflitto" });
     const risposta = await chiamaPut();
     expect(risposta.status).toBe(409);

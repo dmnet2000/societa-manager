@@ -209,16 +209,14 @@ export default async function RisultatiTorneoPage({
           non piu' il primo elemento interattivo incontrato scorrendo -
           un'azione irreversibile a raggio cosi' ampio non deve precedere
           il riepilogo di cio' che sta per cancellare. */}
-      {calendarioGenerato && (
-        <section className={styles.sezione}>
-          <h2>Ripristino</h2>
-          <CancellaPartiteTorneoForm
-            categoriaTorneoId={categoriaId}
-            categoriaNome={categoria.nome}
-            numeroPartite={partite.length}
-          />
-        </section>
-      )}
+      {/* Story 5.7: sempre montato, cosi' il messaggio sui PDF non cancellati
+          resta visibile anche quando le partite non ci sono piu'. */}
+      <CancellaPartiteTorneoForm
+        categoriaTorneoId={categoriaId}
+        categoriaNome={categoria.nome}
+        numeroPartite={partite.length}
+        visibile={calendarioGenerato}
+      />
     </main>
   );
 }

@@ -24,17 +24,30 @@ export function CancellaPartiteTorneoForm({
   categoriaTorneoId,
   categoriaNome,
   numeroPartite,
+  visibile,
 }: {
   categoriaTorneoId: string;
   categoriaNome: string;
   numeroPartite: number;
+  visibile: boolean;
 }) {
   const [state, formAction, pending] = useActionState(
     cancellaPartiteTorneoAction,
     undefined
   );
 
+  const errore = state && "error" in state && (
+    <p role="alert" className={styles.errore}>
+      {state.error.message}
+    </p>
+  );
+
+  // Senza partite resta solo l'eventuale messaggio (story 5.7: PDF non cancellati).
+  if (!visibile) return errore || null;
+
   return (
+    <section className={styles.sezione}>
+    <h2>Ripristino</h2>
     <form
       action={formAction}
       onSubmit={(e) => {
@@ -56,11 +69,8 @@ export function CancellaPartiteTorneoForm({
       >
         Cancella tutte le partite ({numeroPartite})
       </button>
-      {state && "error" in state && (
-        <p role="alert" className={styles.errore}>
-          {state.error.message}
-        </p>
-      )}
+      {errore}
     </form>
+    </section>
   );
 }

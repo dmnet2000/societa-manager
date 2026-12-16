@@ -110,6 +110,10 @@ describe("PUT /api/tablet/v1/gare/{garaId}/risultati-set/{numeroSet}", () => {
   });
 
   it("500 INTERNAL su errore inatteso, senza dettagli", async () => {
+    salvaRisultatoSetMock.mockResolvedValue(null);
+    const chiusa = await chiama();
+    expect(chiusa.status).toBe(409);
+    expect((await chiusa.json()).error.code).toBe("GARA_CHIUSA");
     salvaRisultatoSetMock.mockRejectedValue(new Error("db password"));
     const risposta = await chiama();
     expect(risposta.status).toBe(500);

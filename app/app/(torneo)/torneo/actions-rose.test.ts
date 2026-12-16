@@ -10,7 +10,10 @@ const trovaEdizioneMock = vi.fn();
 const cancellaRoseEdizioneMock = vi.fn();
 const salvaRosaSquadraMock = vi.fn();
 const revalidatePathMock = vi.fn();
+const cancellaPdfEdizioneMock = vi.fn();
 const supabaseFinto = { marker: "sessione" };
+
+vi.mock("@/lib/storage/referti-pdf", () => ({ cancellaPdfEdizione: cancellaPdfEdizioneMock }));
 
 vi.mock("@/lib/auth/require-ruolo", () => ({ requireRuolo: requireRuoloMock }));
 vi.mock("@/lib/storage/volantino-torneo", () => ({ caricaVolantinoTorneo: vi.fn() }));
@@ -167,6 +170,8 @@ describe("cancellaRoseEdizioneAction (story 3.13)", () => {
   beforeEach(() => {
     trovaEdizioneMock.mockResolvedValue({ id: "ed1" });
     cancellaRoseEdizioneMock.mockResolvedValue(2);
+    cancellaPdfEdizioneMock.mockReset();
+    cancellaPdfEdizioneMock.mockResolvedValue(0);
   });
 
   it("solo ADMIN: altrimenti rifiutato e nessuna cancellazione", async () => {
@@ -188,17 +193,58 @@ describe("cancellaRoseEdizioneAction (story 3.13)", () => {
     cancellaRoseEdizioneMock.mockResolvedValue(0);
     expect(await cancellaRoseEdizioneAction(undefined, formEd())).toEqual({
       success: true,
-      messaggio: "Nessuna rosa da cancellare",
+      messaggio: "Nessuna rosa da cancellare. Cancellati i dati delle gare e i PDF dei referti.",
+    });
+  });
+
+  it("1 rosa: forma al singolare", async () => {
+    cancellaRoseEdizioneMock.mockResolvedValue(1);
+    expect(await cancellaRoseEdizioneAction(undefined, formEd())).toEqual({
+      success: true,
+      messaggio: "Cancellata 1 rosa, i dati delle gare e i PDF dei referti.",
     });
   });
 
   it("N rose: Cancellate N rose, con la sessione e revalidate", async () => {
     expect(await cancellaRoseEdizioneAction(undefined, formEd())).toEqual({
       success: true,
-      messaggio: "Cancellate 2 rose",
+      messaggio: "Cancellate 2 rose, i dati delle gare e i PDF dei referti.",
     });
     expect(cancellaRoseEdizioneMock).toHaveBeenCalledWith(supabaseFinto, "ed1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/app/torneo/ed1");
+  });
+
+  it("story 5.7: prima la SQL, poi lo Storage con la stessa sessione", async () => {
+    await cancellaRoseEdizioneAction(undefined, formEd());
+    expect(cancellaPdfEdizioneMock).toHaveBeenCalledWith(supabaseFinto, "ed1");
+    expect(cancellaRoseEdizioneMock.mock.invocationCallOrder[0]).toBeLessThan(
+      cancellaPdfEdizioneMock.mock.invocationCallOrder[0]!
+    );
+  });
+
+  it("story 5.7: SQL fallita, nessun PDF toccato", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    cancellaRoseEdizioneMock.mockRejectedValue(new Error("boom"));
+    await cancellaRoseEdizioneAction(undefined, formEd());
+    expect(cancellaPdfEdizioneMock).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("story 5.7: Storage fallito, messaggio di ripetere e il secondo tentativo finisce", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    cancellaPdfEdizioneMock.mockRejectedValueOnce(new Error("giu' percorso-segreto"));
+    expect(await cancellaRoseEdizioneAction(undefined, formEd())).toEqual({
+      error: {
+        code: "INTERNAL",
+        message: "Rose e dati delle gare cancellati, ma alcuni PDF dei referti no: premi di nuovo «Cancella le rose».",
+      },
+    });
+    expect(spy.mock.calls).toEqual([["cancellaRoseEdizioneAction", "ed1", "Error"]]);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/app/torneo/ed1");
+    cancellaRoseEdizioneMock.mockResolvedValue(0);
+    expect(await cancellaRoseEdizioneAction(undefined, formEd())).toMatchObject({ success: true });
+    expect(cancellaPdfEdizioneMock).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
   });
 
   it("RosaForbiddenError: FORBIDDEN", async () => {
