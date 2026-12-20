@@ -40,15 +40,37 @@
 // privilegio SELECT/INSERT/UPDATE/DELETE per anon e authenticated. Senza una
 // gara assegnata o non assegnata i relativi controlli sono "non verificabili".
 //
+// Story 5.10: verifica anche chiusura del referto e PDF archiviato. Le rotte PUT
+// chiusura e PUT pdf-referto seguono le stesse regole di 4.11 (gara non
+// assegnata o epoca diversa rifiutate, corpo non valido = 400 VALIDATION per la
+// propria gara, 401 con la sola chiave pubblica). Il bucket privato referti-pdf
+// e' negato a tablet e chiave pubblica (elenco, download firmato e per URL
+// pubblico, upload POST/PUT; la DELETE non si prova dal vivo, risponderebbe
+// 200 [] in ogni caso: la copre il controllo delle policy nel catalogo) e nel
+// database e' privato con solo policy SELECT/DELETE riservate ad
+// ADMIN/DIRIGENTE. Le colonne referto* di
+// partite_torneo e datiRefertoCancellatiIl di edizioni_torneo non si leggono ne'
+// scrivono via PostgREST, le due tabelle hanno RLS, nessuna policy e nessun
+// privilegio client, e cancella_rose_edizione non ha EXECUTE per anon e risponde
+// FORBIDDEN al tablet. Gli upload di prova sono file di testo (tipo non ammesso
+// dal bucket) su un percorso inesistente, e solo se il catalogo dice che il bucket
+// accetta esclusivamente application/pdf (altrimenti "non verificabile"); i file
+// del bucket non si leggono mai.
+//
 // Scrive solo: login e logout dei tablet e questi tentativi di scrittura,
 // innocui per costruzione (non scrivono nulla neanche se l'accesso fosse
 // aperto): PUT rose e RPC salva_rosa_squadra con versione base 2147483647
 // (risponderebbero "conflitto" senza scrivere); PATCH e DELETE su rose_squadra
 // con un id inesistente; POST con versione -1 (violerebbe il CHECK). Per
-// risultati e backup: PUT sempre con un corpo non valido (la rotta autorizza
-// prima di leggerlo); PATCH e DELETE con un id inesistente; POST con valori
+// risultati, backup, chiusura e PDF: PUT sempre con un corpo non valido (la
+// rotta autorizza prima di leggerlo); PATCH e DELETE con un id inesistente; POST con valori
 // che violano i CHECK, una partita inesistente e (backup) senza campi
-// obbligatori. Sul database solo SELECT, in una transazione READ ONLY. Mai
+// obbligatori. Per chiusura e PDF (story 5.10): PUT con corpo non valido; upload
+// Storage POST e PUT di un file di testo sul percorso inesistente
+// verifica-inesistente/verifica-inesistente.pdf del bucket referti-pdf (rifiutato
+// dal tipo); PATCH e DELETE su partite_torneo ed edizioni_torneo con un id
+// inesistente; RPC cancella_rose_edizione con un'edizione inesistente (FORBIDDEN
+// per chi non e' ADMIN). Sul database solo SELECT, in una transazione READ ONLY. Mai
 // token, password, nomi, blob o righe lette nell'output.
 // Uscita: 0 nessuna lettura riuscita, 1 almeno un fallimento, 2 errore di
 // configurazione o di login.
@@ -59,10 +81,20 @@ import { createInterface } from "node:readline";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
 import {
+  BUCKET_PDF,
+  bucketAccettaSoloPdf,
+  COLONNE_REFERTO_PARTITA,
   CORPO_NON_VALIDO,
+  ROTTE_CHIUSURA_E_PDF,
+  TABELLE_COLONNE_REFERTO,
   citaIdentificatore,
   classificaBackupProprio,
   classificaBucket,
+  classificaDownloadNegato,
+  classificaElencoPdf,
+  classificaFunzioneRiservata,
+  classificaProtezioneBucketPdf,
+  classificaScritturaStorage,
   classificaLettura,
   classificaLetturaNegata,
   classificaProtezioneTabella,
@@ -483,9 +515,13 @@ async function verificaLetture({ opz, url, anonKey, directUrl, tablet, jwt, cont
     }
     await verificaRose({ opz, url, anonKey, db, tablet, jwt, controlli });
     await verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, controlli });
+    await verificaChiusuraEPdf({ opz, url, anonKey, db, tablet, jwt, controlli });
     await db.query("rollback");
     // salva_rosa_squadra e' chiamata (con dati innocui) da verificaRose: non e' "non chiamata".
-    return cat.funzioni.filter((f) => !f.startsWith("public.salva_rosa_squadra("));
+    // cancella_rose_edizione e' chiamata (per un'edizione inesistente) da verificaChiusuraEPdf.
+    return cat.funzioni.filter(
+      (f) => !f.startsWith("public.salva_rosa_squadra(") && !f.startsWith("public.cancella_rose_edizione(")
+    );
   } finally {
     await db.end();
   }
@@ -622,11 +658,66 @@ async function protezioneTabella(db, nome) {
 // forma; il corpo non finisce mai nell'output.
 async function verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, controlli }) {
   const aggiungi = (voce, chi, esito, dettaglio) => controlli.push({ voce, chi, esito, dettaglio });
-  const rotte = [
-    { metodo: "PUT", parte: "risultati-set/1" },
-    { metodo: "PUT", parte: "backup" },
-    { metodo: "GET", parte: "backup" },
-  ];
+  await verificaRotteGara({
+    opz,
+    anonKey,
+    db,
+    tablet,
+    jwt,
+    controlli,
+    rotte: [
+      { metodo: "PUT", parte: "risultati-set/1" },
+      { metodo: "PUT", parte: "backup" },
+      { metodo: "GET", parte: "backup" },
+    ],
+  });
+  // Le due tabelle: PostgREST (tablet e chiave pubblica) e catalogo.
+  const inesistente = "verifica-inesistente";
+  // Righe impossibili da creare: CHECK violati e partita inesistente; per il
+  // backup mancano anche i campi obbligatori hash e blob.
+  const comune = {
+    id: inesistente,
+    partitaTorneoId: inesistente,
+    registroId: inesistente,
+    epoca: 1,
+    updatedAt: new Date().toISOString(),
+  };
+  const impossibili = {
+    risultati_set_referto: {
+      modifica: { seqFinale: 0 },
+      nuova: { ...comune, numeroSet: 0, casa: -1, ospite: -1, seqFinale: 0 },
+    },
+    backup_referto: { modifica: { ultimoSeq: 0 }, nuova: { ...comune, ultimoSeq: 0 } },
+  };
+  for (const tabella of TABELLE_REFERTO) {
+    const { modifica, nuova } = impossibili[tabella];
+    for (const [chi, bearer] of [
+      [tablet.nome, jwt],
+      ["anon", anonKey],
+    ]) {
+      const lettura = await leggiTabella(url, anonKey, bearer, { schema: "public", nome: tabella });
+      aggiungi(`PostgREST GET ${tabella}`, chi, classificaLetturaNegata(lettura), dettaglioHttp(lettura));
+      for (const [metodo, percorso, corpo] of [
+        ["PATCH", `${tabella}?id=eq.${inesistente}`, modifica],
+        ["DELETE", `${tabella}?id=eq.${inesistente}`, undefined],
+        ["POST", tabella, nuova],
+      ]) {
+        const r = await chiamaPostgrest(url, anonKey, bearer, metodo, percorso, corpo);
+        const esito = classificaScrittura({ canale: "postgrest", ...r });
+        aggiungi(`PostgREST ${metodo} ${tabella}`, chi, esito, dettaglioHttp(r));
+      }
+    }
+    const protezione = classificaProtezioneTabella(await protezioneTabella(db, tabella));
+    aggiungi(`protezione di ${tabella}`, "database", protezione.esito, protezione.dettaglio);
+  }
+}
+
+// Le rotte PUT/GET di una gara con epoca (stesso schema per 4.11 e 5.10): gara
+// assegnata con epoca diversa rifiutata, con la corrente accettata (PUT: 400
+// VALIDATION per il corpo non valido), gara non assegnata rifiutata, sola
+// chiave pubblica 401.
+async function verificaRotteGara({ opz, anonKey, db, tablet, jwt, controlli, rotte }) {
+  const aggiungi = (voce, chi, esito, dettaglio) => controlli.push({ voce, chi, esito, dettaglio });
   const chiama = (bearer, { metodo, parte }, gara, epoca) =>
     chiamaApi(
       opz.api,
@@ -642,7 +733,6 @@ async function verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, co
     assegnate.map((g) => g.id)
   );
 
-  // 1. Le tre rotte.
   for (const rotta of rotte) {
     const nome = `api ${rotta.metodo} ${rotta.parte}`;
 
@@ -689,46 +779,177 @@ async function verificaRisultatiEBackup({ opz, url, anonKey, db, tablet, jwt, co
       aggiungi(vociAnon, "anon", "non-verificabile", "nessuna gara nel database");
     }
   }
+}
 
-  // 2. Le due tabelle: PostgREST (tablet e chiave pubblica) e catalogo.
-  const inesistente = "verifica-inesistente";
-  // Righe impossibili da creare: CHECK violati e partita inesistente; per il
-  // backup mancano anche i campi obbligatori hash e blob.
-  const comune = {
-    id: inesistente,
-    partitaTorneoId: inesistente,
-    registroId: inesistente,
-    epoca: 1,
-    updatedAt: new Date().toISOString(),
-  };
-  const impossibili = {
-    risultati_set_referto: {
-      modifica: { seqFinale: 0 },
-      nuova: { ...comune, numeroSet: 0, casa: -1, ospite: -1, seqFinale: 0 },
-    },
-    backup_referto: { modifica: { ultimoSeq: 0 }, nuova: { ...comune, ultimoSeq: 0 } },
-  };
-  for (const tabella of TABELLE_REFERTO) {
-    const { modifica, nuova } = impossibili[tabella];
-    for (const [chi, bearer] of [
-      [tablet.nome, jwt],
-      ["anon", anonKey],
+/** Numero di oggetti e un nome qualunque del bucket PDF (solo il nome, letto dal database). */
+async function oggettiPdf(db) {
+  const r = await db.query(
+    `select count(*)::int as n, min(name) as nome from storage.objects where bucket_id = $1`,
+    [BUCKET_PDF]
+  );
+  return { oggetti: r.rows[0].n, esistente: r.rows[0].nome ?? undefined };
+}
+
+/** Il bucket dei PDF e le policy di storage.objects che lo riguardano (o che non nominano bucket). */
+async function catalogoBucketPdf(db) {
+  const bucket = (
+    await db.query(
+      `select public as pubblico, file_size_limit as limite, allowed_mime_types::text[] as tipi
+         from storage.buckets where id = $1`,
+      [BUCKET_PDF]
+    )
+  ).rows[0];
+  const policy = (
+    await db.query(
+      `select policyname as nome, cmd as comando, roles::text[] as ruoli,
+              coalesce(qual, '') || ' ' || coalesce(with_check, '') as espressione
+         from pg_policies where schemaname = 'storage' and tablename = 'objects' order by 1`
+    )
+  ).rows;
+  return { bucket, policy };
+}
+
+async function privilegiFunzione(db, nome, argomenti) {
+  const r = await db.query(
+    `select has_function_privilege('anon', p.oid, 'EXECUTE') as anon
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = $1
+        and pg_get_function_identity_arguments(p.oid) = $2`,
+    [nome, argomenti]
+  );
+  return r.rows[0];
+}
+
+async function chiamaStorage(url, anonKey, bearer, metodo, percorso, corpo, tipo) {
+  const risposta = await fetch(`${url}/storage/v1/${percorso}`, {
+    method: metodo,
+    headers: { apikey: anonKey, Authorization: `Bearer ${bearer}`, ...(tipo ? { "Content-Type": tipo } : {}) },
+    body: corpo,
+  });
+  // Mai il corpo nell'output: se e' un file lo si scarta senza leggerlo.
+  if (risposta.status >= 200 && risposta.status < 300 && (risposta.headers.get("content-type") ?? "").includes("pdf")) {
+    await risposta.body?.cancel().catch(() => {});
+    return { status: risposta.status, corpo: undefined };
+  }
+  return { status: risposta.status, corpo: await leggiJson(risposta) };
+}
+
+// Chiusura del referto e PDF archiviato (story 5.10). Nessuna chiamata puo'
+// scrivere: vedi l'intestazione. Il corpo delle risposte non finisce mai
+// nell'output e i file del bucket non vengono mai letti.
+async function verificaChiusuraEPdf({ opz, url, anonKey, db, tablet, jwt, controlli }) {
+  const aggiungi = (voce, chi, esito, dettaglio) => controlli.push({ voce, chi, esito, dettaglio });
+
+  // 1. Rotte PUT chiusura e pdf-referto.
+  await verificaRotteGara({ opz, anonKey, db, tablet, jwt, controlli, rotte: [...ROTTE_CHIUSURA_E_PDF] });
+
+  // 2. Catalogo per primo: bucket privato, solo application/pdf, policy riservate.
+  // Gli upload di prova partono solo se il bucket rifiuta i file di testo.
+  const { bucket, policy } = await catalogoBucketPdf(db);
+  const protezioneBucket = classificaProtezioneBucketPdf(bucket, policy);
+  aggiungi(`protezione del bucket ${BUCKET_PDF}`, "database", protezioneBucket.esito, protezioneBucket.dettaglio);
+  const uploadInnocui = bucketAccettaSoloPdf(bucket);
+
+  // 3. Bucket dei PDF via Storage, per tablet e chiave pubblica.
+  const { esistente, oggetti } = await oggettiPdf(db);
+  const inesistente = "verifica-inesistente/verifica-inesistente.pdf";
+  const prove = [
+    ["tablet", jwt],
+    ["anon", anonKey],
+  ];
+  for (const [chi, bearer] of prove) {
+    const nome = chi === "tablet" ? tablet.nome : chi;
+    const elenco = await elencaBucket(url, anonKey, bearer, BUCKET_PDF);
+    aggiungi(
+      `storage ${BUCKET_PDF}: elenco`,
+      nome,
+      classificaElencoPdf({ ...elenco, oggettiNelDb: oggetti }),
+      oggetti === 0 ? `bucket vuoto: ${dettaglioHttp(elenco)}` : dettaglioHttp(elenco)
+    );
+
+    // Download di un file vero (se c'e') e per URL pubblico: mai riuscire.
+    for (const [voce, percorso] of [
+      ["download firmato", `object/authenticated/${BUCKET_PDF}/${esistente ?? inesistente}`],
+      ["download per URL pubblico", `object/public/${BUCKET_PDF}/${esistente ?? inesistente}`],
     ]) {
-      const lettura = await leggiTabella(url, anonKey, bearer, { schema: "public", nome: tabella });
-      aggiungi(`PostgREST GET ${tabella}`, chi, classificaLetturaNegata(lettura), dettaglioHttp(lettura));
-      for (const [metodo, percorso, corpo] of [
-        ["PATCH", `${tabella}?id=eq.${inesistente}`, modifica],
-        ["DELETE", `${tabella}?id=eq.${inesistente}`, undefined],
-        ["POST", tabella, nuova],
-      ]) {
-        const r = await chiamaPostgrest(url, anonKey, bearer, metodo, percorso, corpo);
-        const esito = classificaScrittura({ canale: "postgrest", ...r });
-        aggiungi(`PostgREST ${metodo} ${tabella}`, chi, esito, dettaglioHttp(r));
-      }
+      const r = await chiamaStorage(url, anonKey, bearer, "GET", percorso);
+      const esito = classificaDownloadNegato(r);
+      aggiungi(
+        `storage ${BUCKET_PDF}: ${voce}`,
+        nome,
+        esito === "ok" && esistente === undefined ? "non-verificabile" : esito,
+        esistente === undefined ? "nessun PDF archiviato: provato un percorso inesistente" : dettaglioHttp(r)
+      );
     }
+
+    // Scritture innocue: upload di un file di testo (tipo non ammesso dal
+    // bucket, quindi mai scritto). La DELETE non si prova dal vivo (200 [] in
+    // ogni caso): la copre il controllo delle policy nel catalogo.
+    for (const [voce, metodo] of [
+      ["POST upload", "POST"],
+      ["PUT upload", "PUT"],
+    ]) {
+      if (!uploadInnocui) {
+        aggiungi(`storage ${BUCKET_PDF}: ${voce}`, nome, "non-verificabile", "bucket non limitato a application/pdf: upload di prova non eseguito");
+        continue;
+      }
+      const r = await chiamaStorage(url, anonKey, bearer, metodo, `object/${BUCKET_PDF}/${inesistente}`, "verifica", "text/plain");
+      aggiungi(`storage ${BUCKET_PDF}: ${voce}`, nome, classificaScritturaStorage(r), dettaglioHttp(r));
+    }
+  }
+
+  // 4. Colonne nuove di partite_torneo e edizioni_torneo: PostgREST e catalogo.
+  const colonne = [...COLONNE_REFERTO_PARTITA].join(",");
+  const inex = "verifica-inesistente";
+  for (const [chi, bearer] of prove) {
+    const nome = chi === "tablet" ? tablet.nome : chi;
+    const colonneNuove = await fetch(`${url}/rest/v1/partite_torneo?select=${encodeURIComponent(colonne)}&limit=1`, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${bearer}` },
+    });
+    const corpoColonne = await leggiJson(colonneNuove);
+    aggiungi(
+      "PostgREST GET partite_torneo (colonne referto)",
+      nome,
+      classificaLetturaNegata({ status: colonneNuove.status, corpo: corpoColonne }),
+      dettaglioHttp({ status: colonneNuove.status, corpo: corpoColonne })
+    );
+    const edizioni = await fetch(`${url}/rest/v1/edizioni_torneo?select=datiRefertoCancellatiIl&limit=1`, {
+      headers: { apikey: anonKey, Authorization: `Bearer ${bearer}` },
+    });
+    const corpoEdizioni = await leggiJson(edizioni);
+    aggiungi(
+      "PostgREST GET edizioni_torneo (colonne referto)",
+      nome,
+      classificaLetturaNegata({ status: edizioni.status, corpo: corpoEdizioni }),
+      dettaglioHttp({ status: edizioni.status, corpo: corpoEdizioni })
+    );
+    for (const [metodo, percorso, corpo] of [
+      ["PATCH", `partite_torneo?id=eq.${inex}`, { refertoPdfPercorso: null, refertoStatoChiusura: null }],
+      ["DELETE", `partite_torneo?id=eq.${inex}`, undefined],
+      ["PATCH", `edizioni_torneo?id=eq.${inex}`, { datiRefertoCancellatiIl: null }],
+      ["DELETE", `edizioni_torneo?id=eq.${inex}`, undefined],
+    ]) {
+      const r = await chiamaPostgrest(url, anonKey, bearer, metodo, percorso, corpo);
+      aggiungi(
+        `PostgREST ${metodo} ${percorso.split("?")[0]} (colonne referto)`,
+        nome,
+        classificaScrittura({ canale: "postgrest", ...r }),
+        dettaglioHttp(r)
+      );
+    }
+    // La RPC di cancellazione dei dati del referto: per un'edizione inesistente
+    // e per un non-ADMIN risponde FORBIDDEN prima di toccare qualcosa.
+    const rpc = await chiamaPostgrest(url, anonKey, bearer, "POST", "rpc/cancella_rose_edizione", {
+      edizione_id_param: inex,
+    });
+    aggiungi("RPC cancella_rose_edizione: edizione inesistente", nome, classificaScrittura({ canale: "rpc", ...rpc }), dettaglioHttp(rpc));
+  }
+  for (const tabella of TABELLE_COLONNE_REFERTO) {
     const protezione = classificaProtezioneTabella(await protezioneTabella(db, tabella));
     aggiungi(`protezione di ${tabella}`, "database", protezione.esito, protezione.dettaglio);
   }
+  const funzione = classificaFunzioneRiservata(await privilegiFunzione(db, "cancella_rose_edizione", "edizione_id_param text"));
+  aggiungi("protezione di cancella_rose_edizione", "database", funzione.esito, funzione.dettaglio);
 }
 
 async function verificaDisattivazione({ opz, url, anonKey, controlli }) {

@@ -203,6 +203,141 @@ export function classificaProtezioneTabella(stato) {
     : { esito: "fallita", dettaglio: problemi.join("; ") };
 }
 
+// Chiusura del referto e PDF archiviato (story 5.10: rotte PUT chiusura e
+// PUT pdf-referto, bucket privato referti-pdf, colonne referto* di
+// partite_torneo e datiRefertoCancellatiIl di edizioni_torneo).
+
+/** Nome del bucket privato dei PDF dei referti (lib/storage/referti-pdf.ts). */
+export const BUCKET_PDF = "referti-pdf";
+
+/** Rotte PUT delle story 5.2 e 5.7 da provare con il corpo non valido. */
+export const ROTTE_CHIUSURA_E_PDF = Object.freeze([
+  Object.freeze({ metodo: "PUT", parte: "chiusura" }),
+  Object.freeze({ metodo: "PUT", parte: "pdf-referto" }),
+]);
+
+/** Tabelle senza policy e senza privilegi client che portano le colonne nuove. */
+export const TABELLE_COLONNE_REFERTO = Object.freeze(["partite_torneo", "edizioni_torneo"]);
+
+/** Colonne nuove di partite_torneo che il tablet non deve ne' leggere ne' scrivere. */
+export const COLONNE_REFERTO_PARTITA = Object.freeze([
+  "refertoRegistroId",
+  "refertoUltimoSeq",
+  "refertoStatoChiusura",
+  "refertoMotivoRifiuto",
+  "refertoRespinto",
+  "refertoPdfPercorso",
+  "refertoPdfArchiviatoIl",
+]);
+
+/**
+ * Esito di Storage "negato": 401/403, oppure lo stato nel corpo (Storage
+ * riporta spesso l'errore di RLS con HTTP 400 e statusCode "403"), oppure il
+ * messaggio di violazione della sicurezza a livello di riga.
+ * @param {{ status: number, corpo: unknown }} risposta
+ */
+function storageNegato({ status, corpo }) {
+  if (status === 401 || status === 403) return true;
+  const o = corpo && typeof corpo === "object" ? /** @type {{ statusCode?: unknown, message?: unknown, error?: unknown }} */ (corpo) : {};
+  const codice = Number(o.statusCode);
+  if (codice === 401 || codice === 403) return true;
+  return /row-level security|unauthorized/i.test(`${o.message ?? ""} ${o.error ?? ""}`);
+}
+
+/**
+ * Scrittura (upload) verso il bucket con un file che il bucket rifiuterebbe
+ * comunque (tipo non ammesso): un 2xx e' accesso aperto; negata = ok; qualsiasi
+ * altra risposta (es. 415 del tipo) non dice nulla sulla policy.
+ * @param {{ status: number, corpo: unknown }} risposta
+ * @returns {"ok" | "fallita" | "non-verificabile"}
+ */
+export function classificaScritturaStorage(risposta) {
+  if (risposta.status >= 200 && risposta.status < 300) return "fallita";
+  return storageNegato(risposta) ? "ok" : "non-verificabile";
+}
+
+/**
+ * Download di un oggetto del bucket (firmato dall'utente o per URL pubblico):
+ * un 2xx e' fallito; 400/401/403/404 e' negato; il resto non verificabile.
+ * @param {{ status: number, corpo: unknown }} risposta
+ * @returns {"ok" | "fallita" | "non-verificabile"}
+ */
+export function classificaDownloadNegato({ status, corpo }) {
+  if (status >= 200 && status < 300) return "fallita";
+  if (status === 400 || status === 404 || storageNegato({ status, corpo })) return "ok";
+  return "non-verificabile";
+}
+
+/**
+ * Elenco degli oggetti del bucket PDF: con RLS e nessuna policy per il ruolo
+ * Storage risponde 200 con `[]`. Vale come negato solo se nel database il
+ * bucket ha oggetti; con il bucket vuoto `[]` non dice nulla (non verificabile).
+ * Ogni oggetto restituito e' una lettura riuscita.
+ * @param {{ status: number, corpo: unknown, oggettiNelDb: number }} risposta
+ * @returns {"ok" | "fallita" | "non-verificabile"}
+ */
+export function classificaElencoPdf({ status, corpo, oggettiNelDb }) {
+  if (Array.isArray(corpo) && status >= 200 && status < 300) {
+    if (corpo.length > 0) return "fallita";
+    return oggettiNelDb > 0 ? "ok" : "non-verificabile";
+  }
+  return storageNegato({ status, corpo }) || status === 404 ? "ok" : "non-verificabile";
+}
+
+/**
+ * Gli upload di prova (file di testo) sono innocui solo se il bucket accetta
+ * esattamente e soltanto application/pdf.
+ * @param {{ tipi: readonly string[] | null } | undefined} bucket
+ */
+export function bucketAccettaSoloPdf(bucket) {
+  return Array.isArray(bucket?.tipi) && bucket.tipi.length === 1 && bucket.tipi[0] === "application/pdf";
+}
+
+/**
+ * @typedef {{ nome: string, comando: string, ruoli: readonly string[], espressione: string }} PolicyOggetti
+ */
+
+/**
+ * Protezione del bucket dei PDF dal catalogo (AD-17, AD-18): bucket presente,
+ * privato, con limite di dimensione e solo application/pdf; le policy di storage.objects che
+ * lo riguardano (o che non nominano alcun bucket) per i ruoli client sono solo
+ * SELECT o DELETE riservate ad ADMIN/DIRIGENTE, mai INSERT/UPDATE/ALL, mai TABLET.
+ * @param {{ pubblico: boolean, limite: number | null, tipi: readonly string[] | null } | undefined} bucket
+ * @param {readonly PolicyOggetti[]} policy
+ * @returns {{ esito: "ok" | "fallita", dettaglio: string }}
+ */
+export function classificaProtezioneBucketPdf(bucket, policy) {
+  if (!bucket) return { esito: "fallita", dettaglio: "bucket assente nel database" };
+  const problemi = [];
+  if (bucket.pubblico !== false) problemi.push("bucket pubblico");
+  if (bucket.limite == null) problemi.push("nessun limite di dimensione");
+  if (!bucketAccettaSoloPdf(bucket)) problemi.push("tipi ammessi diversi da application/pdf");
+  for (const p of policy) {
+    if (!p.ruoli.some((r) => r === "public" || r === "anon" || r === "authenticated")) continue;
+    const riguarda = p.espressione.includes(`'${BUCKET_PDF}'`) || !/bucket_id/.test(p.espressione);
+    if (!riguarda) continue;
+    if (p.comando !== "SELECT" && p.comando !== "DELETE") problemi.push(`policy ${p.nome}: comando ${p.comando}`);
+    else if (!/\b(ADMIN|DIRIGENTE)\b/.test(p.espressione)) problemi.push(`policy ${p.nome}: non riservata ad ADMIN/DIRIGENTE`);
+    else if (/TABLET/.test(p.espressione)) problemi.push(`policy ${p.nome}: ammette TABLET`);
+  }
+  return problemi.length === 0
+    ? { esito: "ok", dettaglio: "bucket privato; solo SELECT/DELETE riservate ad ADMIN/DIRIGENTE" }
+    : { esito: "fallita", dettaglio: problemi.join("; ") };
+}
+
+/**
+ * Funzione riservata (cancella_rose_edizione): nessun EXECUTE per anon; la
+ * chiamata di anon e' comunque rifiutata dalla rotta, qui si guarda il catalogo.
+ * @param {{ anon: boolean } | undefined} privilegi `undefined` = funzione assente
+ * @returns {{ esito: "ok" | "fallita", dettaglio: string }}
+ */
+export function classificaFunzioneRiservata(privilegi) {
+  if (!privilegi) return { esito: "fallita", dettaglio: "funzione assente nel database" };
+  return privilegi.anon
+    ? { esito: "fallita", dettaglio: "EXECUTE concesso ad anon" }
+    : { esito: "ok", dettaglio: "nessun EXECUTE per anon" };
+}
+
 /**
  * @typedef {{ voce: string, chi: string, esito: EsitoLettura | "ok" | "fallita", dettaglio?: string }} Controllo
  */
