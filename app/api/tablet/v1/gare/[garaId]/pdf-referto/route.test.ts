@@ -22,6 +22,8 @@ const torneo = vi.hoisted(() => ({
   segnaPdfArchiviato: vi.fn(),
 }));
 
+const pulisciMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/referto-in-corso", () => ({ pulisciRefertoInCorso: pulisciMock }));
 vi.mock("@/lib/api-tablet/gare-tablet", () => ({ autorizzaGaraTablet: autorizzaMock }));
 vi.mock("@/lib/torneo", () => torneo);
 vi.mock("@/lib/auth-admin/client", () => ({
@@ -95,6 +97,7 @@ beforeEach(() => {
   fromMock.mockImplementation(() => ({ upload: uploadMock, remove: removeMock }));
   gara = garaChiusa();
   autorizzaMock.mockResolvedValue({ ok: true });
+  pulisciMock.mockResolvedValue({ backup: 1, set: 2 });
   uploadMock.mockResolvedValue({ error: null });
   removeMock.mockResolvedValue({ data: [], error: null });
   torneo.trovaGaraPerPdfReferto.mockImplementation(async () => (gara ? structuredClone(gara) : null));
@@ -239,6 +242,67 @@ describe("PUT /api/tablet/v1/gare/{garaId}/pdf-referto", () => {
     expect(await esito(await chiama())).toMatchObject({ status: 500, codice: "INTERNAL" });
     expect(torneo.segnaPdfArchiviato).not.toHaveBeenCalled();
     expect(gara!.refertoPdfPercorso).toBeNull();
+  });
+
+  describe("pulizia (story 5.8)", () => {
+    it.each(["REGISTRATA", "CHIUSA_NON_REGISTRATA"])(
+      "gara %s: chiamata dopo l'archiviazione (decide l'SQL)",
+      async (stato) => {
+        gara = garaChiusa({ refertoStatoChiusura: stato });
+        pulisciMock.mockImplementation(async () => {
+          expect(gara!.refertoPdfPercorso).toBe("e-1/p-1.pdf");
+          return { backup: 0, set: 0 };
+        });
+        expect((await chiama()).status).toBe(200);
+        expect(pulisciMock).toHaveBeenCalledTimes(1);
+        expect(pulisciMock).toHaveBeenCalledWith("p-1");
+      }
+    );
+
+    it("gia' archiviato prima della scrittura: chiamata, nessun upload", async () => {
+      gara = garaChiusa({ refertoPdfPercorso: "e-1/p-1.pdf", refertoPdfArchiviatoIl: new Date() });
+      expect((await chiama()).status).toBe(200);
+      expect(pulisciMock).toHaveBeenCalledWith("p-1");
+      nullaScritto();
+    });
+
+    it("gia' archiviato dopo count 0: chiamata", async () => {
+      uploadMock.mockImplementation(async () => {
+        gara!.refertoPdfPercorso = "e-1/p-1.pdf";
+        return { error: null };
+      });
+      expect((await chiama()).status).toBe(200);
+      expect(pulisciMock).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["non valido", { corpo: { ...CORPO, hash: "0".repeat(64) } }, 400],
+      ["altro registro", { corpo: { ...CORPO, registroId: ALTRO } }, 409],
+    ])("rifiuto (%s): non chiamata", async (_caso, opzioni, status) => {
+      expect((await chiama(opzioni)).status).toBe(status);
+      expect(pulisciMock).not.toHaveBeenCalled();
+    });
+
+    it("Edizione cancellata durante l'upload: non chiamata", async () => {
+      uploadMock.mockImplementation(async () => {
+        gara!.edizioneTorneo.datiRefertoCancellatiIl = new Date();
+        return { error: null };
+      });
+      expect((await chiama()).status).toBe(409);
+      expect(pulisciMock).not.toHaveBeenCalled();
+    });
+
+    it("se la pulizia fallisce: 500 INTERNAL, il PDF resta; il nuovo tentativo pulisce e da' 200", async () => {
+      pulisciMock.mockRejectedValueOnce(new Error("SEGRETO-NOME-MINORE"));
+      expect(await esito(await chiama())).toMatchObject({ status: 500, codice: "INTERNAL" });
+      expect(console.error).toHaveBeenCalledWith("api-tablet INTERNAL motivo=PULIZIA_REFERTO");
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("SEGRETO");
+      expect(removeMock).not.toHaveBeenCalled();
+      expect(gara!.refertoPdfPercorso).toBe("e-1/p-1.pdf");
+      expect((await chiama()).status).toBe(200);
+      expect(pulisciMock).toHaveBeenCalledTimes(2);
+      expect(uploadMock).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("Content-Length oltre il limite: 400 senza leggere il corpo", async () => {

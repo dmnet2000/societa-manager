@@ -5,6 +5,8 @@ import { afterEach } from "vitest";
 // lib/storage/validazione-immagine.ts, entrambe con "server-only" in testa -
 // stesso mock gia' stabilito in gruppi/actions.test.ts.
 vi.mock("server-only", () => ({}));
+// Story 5.8: la pulizia di backup e risultati dei set ha i suoi test.
+vi.mock("@/lib/referto-in-corso", () => ({ pulisciRefertoInCorsoSenzaErrori: async () => true }));
 
 // Mirror dello stile di mock di app/(configurazione)/menu-pubblico/actions.test.ts:
 // mock diretto di @/lib/torneo (non @/lib/prisma) - da quando le scritture

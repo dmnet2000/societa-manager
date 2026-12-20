@@ -124,13 +124,13 @@ describe("PUT /api/tablet/v1/gare/{garaId}/backup", () => {
     expect((await nonValido.json()).error.code).toBe("VALIDATION");
   });
 
-  it("GET invariata su una gara registrata", async () => {
+  it("story 5.8: GET su una gara chiusa risponde 409 GARA_CHIUSA senza leggere il backup", async () => {
     garaRegistrataMock.mockResolvedValue(true);
-    leggiBackupMock.mockResolvedValue(null);
-    const request = new Request("https://example.test/api/tablet/v1/gare/p-1/backup?epoca=2", {
-      headers: { authorization: "Bearer a.b.c", [HEADER_VERSIONE_APP]: "1" },
-    });
-    expect((await GET(request, PARAMS)).status).toBe(200);
+    const risposta = await chiamaGet();
+    expect(risposta.status).toBe(409);
+    expect((await risposta.json()).error.code).toBe("GARA_CHIUSA");
+    expect(garaRegistrataMock).toHaveBeenCalledWith("p-1");
+    expect(leggiBackupMock).not.toHaveBeenCalled();
   });
 
   it("409 CONFLITTO con un altro registro nella stessa epoca", async () => {

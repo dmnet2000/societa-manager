@@ -21,6 +21,7 @@ import {
   percorsoPdfReferto,
   rimuoviPdfReferti,
 } from "@/lib/storage/referti-pdf";
+import { pulisciRefertoInCorso } from "@/lib/referto-in-corso";
 import { segnaPdfArchiviato, trovaGaraPerPdfReferto } from "@/lib/torneo";
 
 // PUT /api/tablet/v1/gare/{garaId}/pdf-referto?epoca=N: archivia il PDF del
@@ -74,6 +75,19 @@ function confermato({ registroId, ultimoSeq }: RichiestaPdfReferto): NextRespons
   return rispostaJsonTablet(corpo);
 }
 
+// Story 5.8 (AD-14): con il PDF al sicuro si cancellano backup e risultati dei
+// set, se la gara e' registrata (decide l'SQL). Se la pulizia fallisce si
+// risponde 500: il tablet ritenta e ripassa dal ramo "gia' archiviato".
+async function confermatoDopoPulizia(garaId: string, richiesta: RichiestaPdfReferto): Promise<NextResponse> {
+  try {
+    await pulisciRefertoInCorso(garaId);
+  } catch {
+    console.error("api-tablet INTERNAL motivo=PULIZIA_REFERTO");
+    return erroreInternoTablet();
+  }
+  return confermato(richiesta);
+}
+
 function nonValido(): NextResponse {
   return rispostaErroreTablet("VALIDATION", "Dati del PDF non validi.", 400);
 }
@@ -118,7 +132,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
     if (gara.refertoRegistroId !== registroId || gara.refertoUltimoSeq !== ultimoSeq) {
       return rispostaGaraChiusa();
     }
-    if (gara.refertoPdfPercorso != null) return confermato(richiesta);
+    if (gara.refertoPdfPercorso != null) return await confermatoDopoPulizia(garaId, richiesta);
     if (gara.edizioneTorneo.datiRefertoCancellatiIl != null) return rispostaDatiCancellati();
 
     const admin = createAdminClient();
@@ -133,7 +147,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
         dopo.refertoRegistroId === registroId &&
         dopo.refertoUltimoSeq === ultimoSeq
       ) {
-        return confermato(richiesta);
+        return await confermatoDopoPulizia(garaId, richiesta);
       }
       if (dopo?.edizioneTorneo.datiRefertoCancellatiIl != null) {
         // "Cancella le rose" durante l'upload: l'oggetto appena caricato va via.
@@ -149,7 +163,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
     }
 
     revalidatePath(`/app/torneo/${gara.edizioneTorneoId}/tablet`);
-    return confermato(richiesta);
+    return await confermatoDopoPulizia(garaId, richiesta);
   } catch {
     console.error("api-tablet INTERNAL motivo=PDF_REFERTO");
     return erroreInternoTablet();

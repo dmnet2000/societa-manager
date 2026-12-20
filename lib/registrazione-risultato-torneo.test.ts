@@ -23,6 +23,8 @@ const torneo = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/torneo", () => torneo);
+const pulisciMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/referto-in-corso", () => ({ pulisciRefertoInCorsoSenzaErrori: pulisciMock }));
 
 const { registraRisultatoPartitaTorneo } = await import("./registrazione-risultato-torneo");
 
@@ -59,6 +61,8 @@ function secondaSemifinale() {
 
 beforeEach(() => {
   for (const mock of Object.values(torneo)) mock.mockReset();
+  pulisciMock.mockReset();
+  pulisciMock.mockResolvedValue(true);
   torneo.trovaCategoriaTorneoPerId.mockResolvedValue({
     id: "categoria-1",
     edizioneTorneoId: "edizione-1",
@@ -124,6 +128,41 @@ describe("registraRisultatoPartitaTorneo", () => {
     torneo.aggiornaRisultatoPartitaTorneo.mockResolvedValue({ count: 0 });
     await registraRisultatoPartitaTorneo(risultato);
     expect(torneo.segnaRegistrataAMano).not.toHaveBeenCalled();
+  });
+
+  it("story 5.8: dopo il form si chiama la pulizia, dopo la transizione", async () => {
+    await registraRisultatoPartitaTorneo(risultato);
+    expect(pulisciMock).toHaveBeenCalledTimes(1);
+    expect(pulisciMock).toHaveBeenCalledWith("partita-1");
+    expect(torneo.segnaRegistrataAMano.mock.invocationCallOrder[0]!).toBeLessThan(
+      pulisciMock.mock.invocationCallOrder[0]!
+    );
+  });
+
+  it("story 5.8: mai con il referto", async () => {
+    await registraRisultatoPartitaTorneo({
+      ...risultato,
+      referto: { registroId: "r", ultimoSeq: 1, refertista: "x" },
+    });
+    expect(pulisciMock).not.toHaveBeenCalled();
+  });
+
+  it("story 5.8: mai su validazione, blocco o nessuna riga", async () => {
+    await registraRisultatoPartitaTorneo({ ...risultato, set1: { casa: 25, ospite: 25 } });
+    torneo.contaPartiteTorneoTabellone.mockResolvedValue(4);
+    await registraRisultatoPartitaTorneo(risultato);
+    torneo.contaPartiteTorneoTabellone.mockResolvedValue(0);
+    torneo.aggiornaRisultatoPartitaTorneo.mockResolvedValue({ count: 0 });
+    await registraRisultatoPartitaTorneo(risultato);
+    expect(pulisciMock).not.toHaveBeenCalled();
+  });
+
+  it("story 5.8: una pulizia che fallisce non cambia l'esito", async () => {
+    pulisciMock.mockResolvedValue(false);
+    await expect(registraRisultatoPartitaTorneo(risultato)).resolves.toEqual({
+      success: true,
+      edizioneTorneoId: "edizione-1",
+    });
   });
 
   it.each([
