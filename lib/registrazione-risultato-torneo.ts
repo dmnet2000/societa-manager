@@ -13,6 +13,7 @@ import {
   elencaSlotTorneoLiberi,
   rimuoviPrenotazioneSlotTorneo,
   trovaSlotPrenotato,
+  type RefertoFirmato,
 } from "@/lib/torneo";
 import { pulisciRefertoInCorsoSenzaErrori } from "@/lib/referto-in-corso";
 import {
@@ -207,6 +208,17 @@ export async function assegnaSlotAutomaticamente(
   }
 }
 
+// Le finali (vincenti o perdenti) di un tabellone esistono gia'.
+function haFinali(
+  partite: readonly { fase: FaseTorneo; tabellone: TabelloneTorneo | null }[],
+  tabellone: TabelloneTorneo
+): boolean {
+  return partite.some(
+    (p) =>
+      p.tabellone === tabellone && (p.fase === "FINALE_VINCENTI" || p.fase === "FINALE_PERDENTI")
+  );
+}
+
 // spec-20-4 Design Notes: side-effect di registraRisultatoPartitaTorneo
 // sotto, MAI un'azione manuale separata (l'AC di epics.md dice
 // esplicitamente "vengono generate", voce passiva/automatica). Le due
@@ -230,11 +242,7 @@ async function generaFinaliSeCompletate(
     return;
   }
 
-  const finaliEsistenti = partite.some(
-    (p) =>
-      p.tabellone === tabellone && (p.fase === "FINALE_VINCENTI" || p.fase === "FINALE_PERDENTI")
-  );
-  if (finaliEsistenti) {
+  if (haFinali(partite, tabellone)) {
     return;
   }
 
@@ -272,7 +280,7 @@ async function generaFinaliSeCompletate(
   } catch (err) {
     // Stesso principio del review fix di generaCalendarioGironiAction
     // (Story 20.3): due salvataggi concorrenti della seconda semifinale
-    // potrebbero entrambi superare il check "finaliEsistenti" (check-then-act
+    // potrebbero entrambi superare il check haFinali (check-then-act
     // non atomico) - il vincolo unico sulla tabella e' il vero cancello, una
     // violazione qui E' TIPICAMENTE idempotenza (l'altra chiamata concorrente
     // ha gia' creato le stesse righe). Review fix (Edge Case Hunter, Story
@@ -289,11 +297,7 @@ async function generaFinaliSeCompletate(
     // che si propaga al chiamante del servizio).
     if (!erroreNumeroPartitaTorneoDuplicato(err) && (err as { code?: string }).code === "P2002") {
       const partiteDopo = await elencaPartiteTorneo(categoriaTorneoId);
-      const finaliOraEsistenti = partiteDopo.some(
-        (p) =>
-          p.tabellone === tabellone && (p.fase === "FINALE_VINCENTI" || p.fase === "FINALE_PERDENTI")
-      );
-      if (finaliOraEsistenti) {
+      if (haFinali(partiteDopo, tabellone)) {
         return;
       }
     }
@@ -336,12 +340,7 @@ async function erroreModificaBloccata(partita: {
 
   if (partita.fase === "SEMIFINALE" && partita.tabellone) {
     const partite = await elencaPartiteTorneo(partita.categoriaTorneoId);
-    const finaliEsistenti = partite.some(
-      (p) =>
-        p.tabellone === partita.tabellone &&
-        (p.fase === "FINALE_VINCENTI" || p.fase === "FINALE_PERDENTI")
-    );
-    if (finaliEsistenti) {
+    if (haFinali(partite, partita.tabellone)) {
       return {
         code: "VALIDATION",
         message: "Non puoi modificare questo risultato: le finali sono già state generate.",
@@ -351,10 +350,6 @@ async function erroreModificaBloccata(partita: {
 
   return null;
 }
-
-// Story 5.2 (AD-9): il referto firmato da cui arriva il risultato; refertista e
-// marcatore si scrivono insieme ai parziali.
-export type RefertoFirmato = { registroId: string; ultimoSeq: number; refertista: string };
 
 export type RisultatoDaRegistrare = {
   id: string;

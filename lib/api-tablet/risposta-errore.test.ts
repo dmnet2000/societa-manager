@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
-const { clientSupabaseTabletOErrore, rispostaJsonTablet, rispostaRoseNonConsentite } = await import(
-  "./risposta-errore"
-);
+const {
+  clientSupabaseTabletOErrore,
+  rispostaIncontroNonTrovato,
+  rispostaJsonTablet,
+  rispostaRoseNonConsentite,
+} = await import("./risposta-errore");
 
 describe("helper delle rotte del tablet (epic 3)", () => {
   afterEach(() => {
@@ -39,6 +42,15 @@ describe("helper delle rotte del tablet (epic 3)", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
     const esito = clientSupabaseTabletOErrore("jwt");
     expect(esito.ok).toBe(true);
+  });
+
+  it("rispostaIncontroNonTrovato: 400 VALIDATION no-store", async () => {
+    const r = rispostaIncontroNonTrovato();
+    expect(r.status).toBe(400);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({
+      error: { code: "VALIDATION", message: "Incontro non trovato." },
+    });
   });
 
   it("rispostaJsonTablet: 200 JSON no-store", async () => {

@@ -28,7 +28,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
   }
 
   try {
-    // Story 5.2: gara registrata dal referto, controllo dopo il corpo.
+    // Story 5.2 e 5.7: gara registrata dal referto o Edizione con i dati del
+    // referto cancellati (garaRegistrata copre entrambi), controllo dopo il corpo.
     if (await garaRegistrata(garaId)) return rispostaGaraChiusa();
     const esito = await salvaBackup(garaId, epoca, richiesta);
     // Story 5.7: "Cancella le rose" arrivato dopo il controllo qui sopra.

@@ -13,7 +13,7 @@ const PAGINA = 100;
 const GIRI_MASSIMI = 100;
 
 /** Errore dello Storage senza dettagli: il messaggio non riporta nulla del file. */
-export class ErroreArchivioPdf extends Error {
+class ErroreArchivioPdf extends Error {
   constructor(operazione: string) {
     super(`Storage dei PDF dei referti: ${operazione}`);
     this.name = "ErroreArchivioPdf";
