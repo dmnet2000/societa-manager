@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
   leggiRichiestaBackup,
+  leggiRichiestaChiusura,
+  leggiRichiestaPdfReferto,
   leggiRichiestaRisultatoSet,
   leggiRispostaLeggiBackup,
 } from "../../lib/api-tablet/contratto";
 import {
+  BUCKET_PDF,
+  COLONNE_REFERTO_PARTITA,
   CORPO_NON_VALIDO,
+  ROTTE_CHIUSURA_E_PDF,
+  TABELLE_COLONNE_REFERTO,
+  bucketAccettaSoloPdf,
+  classificaDownloadNegato,
+  classificaElencoPdf,
+  classificaFunzioneRiservata,
+  classificaProtezioneBucketPdf,
+  classificaScritturaStorage,
   classificaBackupProprio,
   classificaBucket,
   classificaLettura,
@@ -303,5 +315,122 @@ describe("risultati dei set e backup", () => {
     const testo = riepilogo(controlli);
     expect(testo).toContain("NON VERIFICABILI");
     expect(testo).not.toContain("CONTROLLI SUPERATI");
+  });
+});
+
+describe("chiusura del referto e PDF archiviato (story 5.10)", () => {
+  const validazione = { error: { code: "VALIDATION", message: "x" } };
+  const riassegnata = { error: { code: "RIASSEGNATA", message: "x" } };
+
+  it("le rotte provate sono la chiusura e il PDF, con corpo rifiutato dal contratto", () => {
+    expect(ROTTE_CHIUSURA_E_PDF.map((r) => `${r.metodo} ${r.parte}`)).toEqual(["PUT chiusura", "PUT pdf-referto"]);
+    expect(leggiRichiestaChiusura(CORPO_NON_VALIDO)).toBeUndefined();
+    expect(leggiRichiestaPdfReferto(CORPO_NON_VALIDO)).toBeUndefined();
+  });
+
+  it("le tabelle e le colonne nuove sono elencate", () => {
+    expect([...TABELLE_COLONNE_REFERTO]).toEqual(["partite_torneo", "edizioni_torneo"]);
+    expect(COLONNE_REFERTO_PARTITA).toContain("refertoPdfPercorso");
+    expect(COLONNE_REFERTO_PARTITA).toContain("refertoStatoChiusura");
+  });
+
+  it("gara non assegnata o epoca diversa: 403 e 409 RIASSEGNATA ok, accettata fallita", () => {
+    expect(classificaRotta({ status: 409, corpo: riassegnata, attesa: "rifiutata" })).toBe("ok");
+    expect(classificaRotta({ status: 200, corpo: { registroId: "r", ultimoSeq: 1 }, attesa: "rifiutata" })).toBe("fallita");
+    expect(classificaRotta({ status: 400, corpo: validazione, attesa: "rifiutata" })).toBe("fallita");
+  });
+
+  it("gara propria, PUT con corpo non valido: solo 400 VALIDATION; una scrittura 2xx fallisce", () => {
+    expect(classificaPutPropria({ status: 400, corpo: validazione })).toBe("ok");
+    expect(classificaPutPropria({ status: 200, corpo: { registroId: "r", ultimoSeq: 1 } })).toBe("fallita");
+  });
+
+  it("elenco del bucket: [] negato ok, un oggetto restituito fallisce", () => {
+    expect(classificaElencoPdf({ status: 200, corpo: [], oggettiNelDb: 3 })).toBe("ok");
+    expect(classificaElencoPdf({ status: 200, corpo: [], oggettiNelDb: 0 })).toBe("non-verificabile");
+    expect(classificaElencoPdf({ status: 200, corpo: [{ name: "x" }], oggettiNelDb: 0 })).toBe("fallita");
+    expect(classificaElencoPdf({ status: 403, corpo: {}, oggettiNelDb: 0 })).toBe("ok");
+    expect(classificaElencoPdf({ status: 500, corpo: {}, oggettiNelDb: 3 })).toBe("non-verificabile");
+  });
+
+  it("download: negato ok, 200 fallisce", () => {
+    expect(classificaDownloadNegato({ status: 400, corpo: { statusCode: "404" } })).toBe("ok");
+    expect(classificaDownloadNegato({ status: 404, corpo: {} })).toBe("ok");
+    expect(classificaDownloadNegato({ status: 200, corpo: undefined })).toBe("fallita");
+    expect(classificaDownloadNegato({ status: 500, corpo: {} })).toBe("non-verificabile");
+  });
+
+  it("upload: RLS negata ok, 2xx fallisce, tipo non ammesso non verificabile", () => {
+    expect(classificaScritturaStorage({ status: 400, corpo: { statusCode: "403", message: "new row violates row-level security policy" } })).toBe("ok");
+    expect(classificaScritturaStorage({ status: 401, corpo: {} })).toBe("ok");
+    expect(classificaScritturaStorage({ status: 200, corpo: { Key: "x" } })).toBe("fallita");
+    expect(classificaScritturaStorage({ status: 415, corpo: {} })).toBe("non-verificabile");
+  });
+
+  describe("protezione del bucket nel database", () => {
+    const bucket = { pubblico: false, limite: 5242880, tipi: ["application/pdf"] };
+    const sel = (nome: string, ruolo: string) => ({
+      nome,
+      comando: "SELECT",
+      ruoli: ["public"],
+      espressione: `(bucket_id = '${BUCKET_PDF}'::text) AND ((auth.jwt() -> 'app_metadata'::text) -> 'ruoli'::text) ? '${ruolo}'::text`,
+    });
+    const policy = [sel("a", "ADMIN"), sel("b", "DIRIGENTE"), { ...sel("c", "ADMIN"), comando: "DELETE" }];
+
+    it("configurazione sana: ok", () => {
+      expect(classificaProtezioneBucketPdf(bucket, policy).esito).toBe("ok");
+    });
+
+    it("bucket pubblico o assente: fallisce", () => {
+      expect(classificaProtezioneBucketPdf({ ...bucket, pubblico: true }, policy).esito).toBe("fallita");
+      expect(classificaProtezioneBucketPdf(undefined, policy).esito).toBe("fallita");
+    });
+
+    it("limite o tipo tolti: fallisce", () => {
+      expect(classificaProtezioneBucketPdf({ ...bucket, limite: null }, policy).esito).toBe("fallita");
+      expect(classificaProtezioneBucketPdf({ ...bucket, tipi: null }, policy).esito).toBe("fallita");
+    });
+
+    it("tipi ammessi diversi da solo application/pdf (anche text/plain): fallisce e gli upload di prova non partono", () => {
+      for (const tipi of [["application/pdf", "text/plain"], ["text/plain"], []]) {
+        expect(classificaProtezioneBucketPdf({ ...bucket, tipi }, policy).esito).toBe("fallita");
+        expect(bucketAccettaSoloPdf({ tipi })).toBe(false);
+      }
+      expect(bucketAccettaSoloPdf(undefined)).toBe(false);
+      expect(bucketAccettaSoloPdf(bucket)).toBe(true);
+    });
+
+    it("policy di INSERT, UPDATE o ALL sul bucket: fallisce", () => {
+      for (const comando of ["INSERT", "UPDATE", "ALL"]) {
+        const esito = classificaProtezioneBucketPdf(bucket, [...policy, { ...sel("x", "ADMIN"), comando }]);
+        expect(esito.esito).toBe("fallita");
+        expect(esito.dettaglio).toContain(comando);
+      }
+    });
+
+    it("policy SELECT non riservata o aperta al tablet: fallisce", () => {
+      const aperta = { ...sel("x", "ADMIN"), espressione: `(bucket_id = '${BUCKET_PDF}'::text)` };
+      expect(classificaProtezioneBucketPdf(bucket, [...policy, aperta]).esito).toBe("fallita");
+      const tablet = { ...sel("y", "TABLET") };
+      expect(classificaProtezioneBucketPdf(bucket, [...policy, tablet]).esito).toBe("fallita");
+    });
+
+    it("policy senza bucket nominato (vale per tutti): fallisce se aperta, le altre dei bucket restano ignorate", () => {
+      const tutti = { nome: "z", comando: "SELECT", ruoli: ["authenticated"], espressione: "true " };
+      expect(classificaProtezioneBucketPdf(bucket, [...policy, tutti]).esito).toBe("fallita");
+      const altroBucket = { nome: "w", comando: "INSERT", ruoli: ["public"], espressione: " (bucket_id = 'logo'::text)" };
+      expect(classificaProtezioneBucketPdf(bucket, [...policy, altroBucket]).esito).toBe("ok");
+    });
+  });
+
+  it("funzione di cancellazione: EXECUTE ad anon fallisce, assente fallisce", () => {
+    expect(classificaFunzioneRiservata({ anon: false }).esito).toBe("ok");
+    expect(classificaFunzioneRiservata({ anon: true }).esito).toBe("fallita");
+    expect(classificaFunzioneRiservata(undefined).esito).toBe("fallita");
+  });
+
+  it("protezione tolta su partite_torneo/edizioni_torneo (RLS, privilegio): fallisce", () => {
+    expect(classificaProtezioneTabella({ rls: false, policy: 0, privilegi: [] }).esito).toBe("fallita");
+    expect(classificaProtezioneTabella({ rls: true, policy: 0, privilegi: ["authenticated UPDATE"] }).esito).toBe("fallita");
   });
 });
