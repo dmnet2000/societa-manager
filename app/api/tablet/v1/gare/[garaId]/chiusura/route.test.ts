@@ -355,6 +355,21 @@ describe("PUT /api/tablet/v1/gare/{garaId}/chiusura", () => {
     expect(torneo.segnaChiusuraNonRegistrata).not.toHaveBeenCalled();
   });
 
+  it("gara non trovata: 400 VALIDATION «Incontro non trovato.», nulla scritto", async () => {
+    torneo.trovaPartitaTorneoPerId.mockResolvedValue(null);
+    const risposta = await chiama();
+    expect(risposta.headers.get("cache-control")).toBe("no-store");
+    expect(await esito(risposta)).toEqual({
+      status: 400,
+      codice: "VALIDATION",
+      messaggio: "Incontro non trovato.",
+    });
+    expect(backupConfermatoMock).not.toHaveBeenCalled();
+    expect(torneo.aggiornaRisultatoRefertoPartitaTorneo).not.toHaveBeenCalled();
+    expect(torneo.segnaChiusuraNonRegistrata).not.toHaveBeenCalled();
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
   it("un'altra richiesta registra nel frattempo: vale il marcatore", async () => {
     torneo.aggiornaRisultatoRefertoPartitaTorneo.mockImplementation(async () => {
       Object.assign(trova("p-1")!, { refertoRegistroId: ALTRO, refertoUltimoSeq: 5 });

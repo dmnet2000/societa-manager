@@ -28,6 +28,12 @@ export function rispostaGaraChiusa(): NextResponse<ErroreApi> {
   return rispostaErroreTablet("GARA_CHIUSA", "La gara è già chiusa sul server.", 409);
 }
 
+// Gara non trovata (id inesistente o cancellata): 400 VALIDATION, come prima
+// delle story 5.2/5.7 (il contratto del tablet lo tratta cosi').
+export function rispostaIncontroNonTrovato(): NextResponse<ErroreApi> {
+  return rispostaErroreTablet("VALIDATION", "Incontro non trovato.", 400);
+}
+
 // 403 delle rose negate dalle RLS: stesso testo e stesso log in tutta l'API.
 export function rispostaRoseNonConsentite(): NextResponse<ErroreApi> {
   console.warn("api-tablet FORBIDDEN motivo=ROSE_RLS");

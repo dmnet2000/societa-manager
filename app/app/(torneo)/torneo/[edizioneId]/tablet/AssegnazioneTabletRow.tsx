@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import type { StatoChiusura as StatoChiusuraReferto } from "@/lib/api-tablet/contratto";
 import { assegnaTabletPartitaTorneoAction, scaricaRefertoPdfAction } from "../../actions";
 import { nomeTablet, tabletNelMenu, type TabletOpzione } from "./tablet-menu";
 import { SegnaRegistrataAManoForm } from "./SegnaRegistrataAManoForm";
@@ -25,7 +26,7 @@ export type GaraConTablet = {
   // Story 5.3: stato della chiusura (null = gara non chiusa dal referto). Per
   // una gara non registrata: messaggio del rifiuto, parziali e refertista del
   // referto respinto, e il form manuale dove registrare a mano.
-  chiusura: "REGISTRATA" | "CHIUSA_NON_REGISTRATA" | "REGISTRATA_A_MANO" | null;
+  chiusura: StatoChiusuraReferto | null;
   motivo: string | null;
   // Story 5.7: il PDF del referto firmato e' archiviato (l'URL si genera solo al click).
   pdf: boolean;

@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import type { NextResponse } from "next/server";
 import {
   leggiRichiestaChiusura,
@@ -10,6 +9,7 @@ import {
   erroreInternoTablet,
   rispostaErroreTablet,
   rispostaGaraChiusa,
+  rispostaIncontroNonTrovato,
   rispostaJsonTablet,
 } from "@/lib/api-tablet/risposta-errore";
 import { backupConfermato } from "@/lib/referto-in-corso";
@@ -17,6 +17,7 @@ import {
   completaFinaliPartitaRegistrata,
   registraRisultatoReferto,
 } from "@/lib/registrazione-risultato-torneo";
+import { rivalidaPagineRisultato } from "@/lib/rivalida-risultato-partita";
 import { segnaChiusuraNonRegistrata, trovaPartitaTorneoPerId } from "@/lib/torneo";
 
 // PUT /api/tablet/v1/gare/{garaId}/chiusura?epoca=N: registra in Societa'
@@ -25,12 +26,6 @@ import { segnaChiusuraNonRegistrata, trovaPartitaTorneoPerId } from "@/lib/torne
 // Il refertista e' un nome: mai nei log ne' nei messaggi.
 
 type Partita = NonNullable<Awaited<ReturnType<typeof trovaPartitaTorneoPerId>>>;
-
-// Le stesse pagine del form del risultato (salvaRisultatoPartitaTorneoAction).
-function rivalida(edizioneTorneoId: string, categoriaTorneoId: string): void {
-  revalidatePath(`/app/torneo/${edizioneTorneoId}/${categoriaTorneoId}/risultati`);
-  revalidatePath(`/app/torneo/${edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
-}
 
 function confermata({ registroId, ultimoSeq }: RichiestaChiusura): NextResponse {
   const corpo: RispostaChiusura = { registroId, ultimoSeq };
@@ -61,7 +56,7 @@ async function giaRegistrata(partita: Partita, richiesta: RichiestaChiusura): Pr
     );
   }
   const completata = await completaFinaliPartitaRegistrata(partita);
-  if (completata) rivalida(completata.edizioneTorneoId, partita.categoriaTorneoId);
+  if (completata) rivalidaPagineRisultato(completata.edizioneTorneoId, partita.categoriaTorneoId);
   return confermata(richiesta);
 }
 
@@ -81,7 +76,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
 
   try {
     const partita = await trovaPartitaTorneoPerId(garaId);
-    if (!partita) return rispostaErroreTablet("VALIDATION", "Incontro non trovato.", 400);
+    if (!partita) return rispostaIncontroNonTrovato();
     if (partita.refertoRegistroId != null) return await giaRegistrata(partita, richiesta);
 
     if (!(await backupConfermato(garaId, epoca, registroId, ultimoSeq))) {
@@ -117,7 +112,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
       return rispostaErroreTablet("VALIDATION", esito.error.message, 400);
     }
 
-    rivalida(esito.edizioneTorneoId, partita.categoriaTorneoId);
+    rivalidaPagineRisultato(esito.edizioneTorneoId, partita.categoriaTorneoId);
     return confermata(richiesta);
   } catch {
     console.error("api-tablet INTERNAL motivo=CHIUSURA_GARA");

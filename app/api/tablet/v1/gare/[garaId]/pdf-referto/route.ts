@@ -13,6 +13,7 @@ import {
   erroreInternoTablet,
   rispostaErroreTablet,
   rispostaGaraChiusa,
+  rispostaIncontroNonTrovato,
   rispostaJsonTablet,
 } from "@/lib/api-tablet/risposta-errore";
 import { createAdminClient } from "@/lib/auth-admin/client";
@@ -125,7 +126,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ gara
 
   try {
     const gara = await trovaGaraPerPdfReferto(garaId);
-    if (!gara) return rispostaErroreTablet("VALIDATION", "Incontro non trovato.", 400);
+    if (!gara) return rispostaIncontroNonTrovato();
     if (gara.refertoRegistroId == null) {
       return rispostaErroreTablet("CONFLITTO", "La gara non è ancora chiusa sul server.", 409);
     }

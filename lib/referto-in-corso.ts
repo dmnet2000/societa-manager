@@ -38,6 +38,17 @@ export async function datiRefertoCancellati(garaId: string): Promise<boolean> {
   return partita?.edizioneTorneo?.datiRefertoCancellatiIl != null;
 }
 
+/** Registro, epoca e ultimo evento del backup salvato della gara (senza hash ne' blob). */
+async function rigaBackup(
+  garaId: string
+): Promise<{ registroId: string; epoca: number; ultimoSeq: number } | undefined> {
+  const righe = await prisma.$queryRaw<{ registroId: string; epoca: number; ultimoSeq: number }[]>`
+    SELECT "registroId", "epoca", "ultimoSeq"
+    FROM "backup_referto"
+    WHERE "partitaTorneoId" = ${garaId}`;
+  return righe[0];
+}
+
 /** Story 5.2: c'e' il backup di quel registro, con quell'epoca e fino a quell'evento. */
 export async function backupConfermato(
   garaId: string,
@@ -45,11 +56,7 @@ export async function backupConfermato(
   registroId: string,
   ultimoSeq: number
 ): Promise<boolean> {
-  const righe = await prisma.$queryRaw<{ registroId: string; epoca: number; ultimoSeq: number }[]>`
-    SELECT "registroId", "epoca", "ultimoSeq"
-    FROM "backup_referto"
-    WHERE "partitaTorneoId" = ${garaId}`;
-  const riga = righe[0];
+  const riga = await rigaBackup(garaId);
   return (
     riga !== undefined &&
     riga.registroId === registroId &&
@@ -205,11 +212,7 @@ export async function salvaBackup(
   // esistente, che puo' esserci ancora (pulizia non ancora passata).
   if (await garaRegistrata(garaId)) return { esito: "chiusa" };
 
-  const esistenti = await prisma.$queryRaw<{ registroId: string; epoca: number; ultimoSeq: number }[]>`
-    SELECT "registroId", "epoca", "ultimoSeq"
-    FROM "backup_referto"
-    WHERE "partitaTorneoId" = ${garaId}`;
-  const esistente = esistenti[0];
+  const esistente = await rigaBackup(garaId);
   if (esistente === undefined) {
     throw new Error("backup non trovato dopo l'upsert");
   }

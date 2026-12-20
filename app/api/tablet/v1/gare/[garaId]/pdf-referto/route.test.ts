@@ -449,6 +449,19 @@ describe("PUT /api/tablet/v1/gare/{garaId}/pdf-referto", () => {
     nullaScritto();
   });
 
+  it("gara non trovata: 400 VALIDATION «Incontro non trovato.», nulla scritto", async () => {
+    torneo.trovaGaraPerPdfReferto.mockResolvedValue(null);
+    const risposta = await chiama();
+    expect(risposta.headers.get("cache-control")).toBe("no-store");
+    expect(await esito(risposta)).toEqual({
+      status: 400,
+      codice: "VALIDATION",
+      messaggio: "Incontro non trovato.",
+    });
+    nullaScritto();
+    expect(pulisciMock).not.toHaveBeenCalled();
+  });
+
   it("byte, base64, nomi e hash non compaiono nei log ne' nelle risposte", async () => {
     const risposte: string[] = [];
     risposte.push(await (await chiama({ corpo: { ...CORPO, hash: "0".repeat(64) } })).text());

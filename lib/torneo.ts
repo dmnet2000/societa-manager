@@ -418,6 +418,11 @@ export async function aggiornaRisultatoPartitaTorneo(
   });
 }
 
+// Story 5.2 (AD-9): registro e ultimo evento del referto firmato (il
+// marcatore) piu' il refertista, scritti insieme ai parziali dalle funzioni
+// qui sotto.
+export type RefertoFirmato = { registroId: string; ultimoSeq: number; refertista: string };
+
 // Referto elettronico, story 5.2 (AD-9): risultato di un referto firmato.
 // Parziali, refertista e marcatore nella stessa UPDATE (altrimenti un
 // ritentativo di una semifinale registrata a meta' risulterebbe rifiutato),
@@ -426,7 +431,7 @@ export async function aggiornaRisultatoRefertoPartitaTorneo(
   id: string,
   categoriaTorneoId: string,
   dati: Parameters<typeof aggiornaRisultatoPartitaTorneo>[2],
-  referto: { registroId: string; ultimoSeq: number; refertista: string }
+  referto: RefertoFirmato
 ) {
   return prisma.partitaTorneo.updateMany({
     where: {
@@ -458,7 +463,7 @@ export async function aggiornaRisultatoRefertoPartitaTorneo(
 // Parziali, refertista e risultato restano intatti.
 export async function segnaChiusuraNonRegistrata(
   id: string,
-  referto: { registroId: string; ultimoSeq: number; refertista: string },
+  referto: RefertoFirmato,
   set: readonly { casa: number; ospite: number }[],
   motivo: string
 ) {

@@ -5,9 +5,12 @@ import { autorizzaGaraTablet } from "./gare-tablet";
 import { rispostaErroreTablet } from "./risposta-errore";
 import { verificaVersioneApp } from "./versione-app";
 
-// Preambolo comune delle rotte di una gara (`risultati-set`, `backup`), in due
-// passi da chiamare in quest'ordine: prima autorizzaRichiestaGara, poi
-// leggiCorpoJson. L'ordine conta: chi non e' autorizzato non fa leggere il corpo.
+// Preambolo comune delle rotte di una gara (`risultati-set`, `backup`,
+// `chiusura`, `pdf-referto`), in due passi da chiamare in quest'ordine: prima
+// autorizzaRichiestaGara, poi la lettura del corpo: leggiCorpoJson per
+// `risultati-set`, `backup` e `chiusura`, leggiCorpoLimitato (nella rotta, con
+// un limite di dimensione) per `pdf-referto`. L'ordine conta: chi non e'
+// autorizzato non fa leggere il corpo.
 
 export type EsitoRichiestaGara<P> =
   | { ok: true; params: P; epoca: number }

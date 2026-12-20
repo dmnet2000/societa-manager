@@ -7,6 +7,7 @@ import { requireRuolo } from "@/lib/auth/require-ruolo";
 import { createClient } from "@/lib/supabase/server";
 import { salvaRosaSquadra } from "@/lib/rose-gara";
 import { pulisciRefertoInCorsoSenzaErrori } from "@/lib/referto-in-corso";
+import { rivalidaPagineRisultato } from "@/lib/rivalida-risultato-partita";
 import { leggiModuloRosa, type InseritiRosa } from "@/lib/rose-modulo";
 import { RosaForbiddenError, RosaValidationError, cancellaRoseEdizione } from "@/lib/db-rls/rosa";
 import { caricaVolantinoTorneo } from "@/lib/storage/volantino-torneo";
@@ -1489,6 +1490,29 @@ export async function generaCalendarioGironiAction(
   return { success: true };
 }
 
+// Log di un errore con solo azione, id e nome dell'errore: mai il messaggio,
+// che puo' contenere dati (rose, referti).
+function logSenzaDettagli(ctx: string, id: string, err: unknown): void {
+  console.error(ctx, id, err instanceof Error ? err.name : "errore");
+}
+
+// Story 5.7: rimozione dei PDF dei referti dopo una cancellazione gia'
+// riuscita. Un errore non annulla la cancellazione: si registra e si
+// restituisce pdfRimasti = true, che l'azione segnala nel proprio messaggio.
+async function tentaRimozionePdf(
+  ctx: string,
+  id: string,
+  rimuovi: () => Promise<unknown>
+): Promise<boolean> {
+  try {
+    await rimuovi();
+    return false;
+  } catch (err) {
+    logSenzaDettagli(ctx, id, err);
+    return true;
+  }
+}
+
 // Story 20.8: cancella TUTTE le partite (girone e tabellone insieme) di una
 // Categoria - sblocca la catena Categoria->Squadre->Partite, oggi bloccata
 // per sempre una volta generato un calendario (cancellaSquadraTorneo
@@ -1535,16 +1559,9 @@ export async function cancellaPartiteTorneoAction(
 
   let pdfRimasti = false;
   if (percorsiPdf.length > 0) {
-    try {
-      await rimuoviPdfReferti(await createClient(), percorsiPdf, { verificaNumero: true });
-    } catch (err) {
-      pdfRimasti = true;
-      console.error(
-        "cancellaPartiteTorneoAction",
-        categoriaTorneoId,
-        err instanceof Error ? err.name : "errore"
-      );
-    }
+    pdfRimasti = await tentaRimozionePdf("cancellaPartiteTorneoAction", categoriaTorneoId, async () =>
+      rimuoviPdfReferti(await createClient(), percorsiPdf, { verificaNumero: true })
+    );
   }
 
   // Review fix (Verification Gap Reviewer): revalidatePath ora fuori dal
@@ -1559,8 +1576,7 @@ export async function cancellaPartiteTorneoAction(
   // Squadre, dimenticata nella prima stesura): e' da li' che l'Admin
   // procede a cancellare le Squadre dopo le partite.
   revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}`);
-  revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
-  revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
+  rivalidaPagineRisultato(categoria.edizioneTorneoId, categoriaTorneoId);
 
   if (pdfRimasti) {
     return {
@@ -1943,8 +1959,7 @@ export async function salvaRisultatoPartitaTorneoAction(
     // il girone, tabellone/ per semifinali/finali - RisultatoPartitaTorneoForm
     // e' condiviso invariato, spec-20-4 Code Map) sono rivalidate: questa
     // azione non sa da sola su quale delle due si trova il chiamante.
-    revalidatePath(`/app/torneo/${esito.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
-    revalidatePath(`/app/torneo/${esito.edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
+    rivalidaPagineRisultato(esito.edizioneTorneoId, categoriaTorneoId);
   } catch (err) {
     console.error(err);
     return {
@@ -2041,8 +2056,7 @@ export async function assegnaSlotPartitaTorneoAction(
       };
     }
 
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
+    rivalidaPagineRisultato(categoria.edizioneTorneoId, categoriaTorneoId);
   } catch (err) {
     console.error(err);
     return { error: { code: "INTERNAL", message: "Impossibile assegnare lo Slot. Riprova." } };
@@ -2120,8 +2134,7 @@ export async function assegnaRefertistaPartitaTorneoAction(
       };
     }
 
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/tabellone`);
+    rivalidaPagineRisultato(categoria.edizioneTorneoId, categoriaTorneoId);
   } catch (err) {
     console.error(err);
     return { error: { code: "INTERNAL", message: "Impossibile assegnare il Refertista. Riprova." } };
@@ -2688,7 +2701,7 @@ export async function salvaRosaSquadraAction(
     if (err instanceof RosaValidationError) {
       return { error: { code: "VALIDATION", message: err.message }, inseriti: modulo.inseriti };
     }
-    console.error("salvaRosaSquadraAction", squadraTorneoId, err instanceof Error ? err.name : "errore");
+    logSenzaDettagli("salvaRosaSquadraAction", squadraTorneoId, err);
     return {
       error: { code: "INTERNAL", message: "Impossibile salvare la rosa. Riprova." },
       inseriti: modulo.inseriti,
@@ -2733,17 +2746,9 @@ export async function cancellaRoseEdizioneAction(
 
     const supabase = await createClient();
     const cancellate = await cancellaRoseEdizione(supabase, edizioneTorneoId);
-    let pdfRimasti = false;
-    try {
-      await cancellaPdfEdizione(supabase, edizioneTorneoId);
-    } catch (err) {
-      pdfRimasti = true;
-      console.error(
-        "cancellaRoseEdizioneAction",
-        edizioneTorneoId,
-        err instanceof Error ? err.name : "errore"
-      );
-    }
+    const pdfRimasti = await tentaRimozionePdf("cancellaRoseEdizioneAction", edizioneTorneoId, () =>
+      cancellaPdfEdizione(supabase, edizioneTorneoId)
+    );
     revalidatePath(`/app/torneo/${edizioneTorneoId}`);
     revalidatePath(`/app/torneo/${edizioneTorneoId}/tablet`);
     if (pdfRimasti) {
@@ -2760,7 +2765,7 @@ export async function cancellaRoseEdizioneAction(
     if (err instanceof RosaForbiddenError) {
       return { error: { code: "FORBIDDEN", message: "Non autorizzato." } };
     }
-    console.error("cancellaRoseEdizioneAction", edizioneTorneoId, err instanceof Error ? err.name : "errore");
+    logSenzaDettagli("cancellaRoseEdizioneAction", edizioneTorneoId, err);
     return { error: { code: "INTERNAL", message: "Impossibile cancellare le rose. Riprova." } };
   }
 }
@@ -2793,7 +2798,7 @@ export async function scaricaRefertoPdfAction(
       }
     }
   } catch (err) {
-    console.error("scaricaRefertoPdfAction", garaId, err instanceof Error ? err.name : "errore");
+    logSenzaDettagli("scaricaRefertoPdfAction", garaId, err);
   }
 
   redirect(destinazione);
