@@ -243,6 +243,15 @@ Fatto il 2026-11-15 (story 2.10 dell'initiative referto-elettronico). Riferiment
    order by b."updatedAt" desc
    limit 1;
    ```
+9. **Rilascio dell'epic 5, chiusura del referto** (story 5.12, 2026-12-21). APK di produzione da `referto-tornei` `dc0a304`, copia in `C:\d\bmad-project\apk\referto-tornei-produzione-5.12.apk`, stessa chiave della 4.13. Va compilato con il JDK 21 (`JAVA_HOME`), perché con il JDK 17 `assembleRelease` fallisce con «invalid source release: 21». Portale `395b397`; nessuna migrazione nuova da applicare.
+   - **Tablet:** due SM-T535 con LineageOS 18.1 userdebug, account `tablet1` e `tablet2`. Crash all'avvio in 6 avvii su 32, 5 dei quali in `EmojiCompatInit`; se succede, basta riaprire l'app.
+   - **Edizione finta e partite:** edizione «Prova referto 5.12», anno **2000**. L'anno corrente è già occupato (una sola edizione per anno), e un anno più alto la renderebbe l'«edizione corrente». Categoria con 3+3 squadre: le semifinali nascono solo da «Genera tabellone», dopo tutti i risultati di girone. Due semifinali chiuse una per tablet (una con la firma del 1° arbitro offline, inviata dopo il nuovo accesso), poi la finale generata da sola, giocata 2-1 con il set decisivo. Risultato, refertista e PDF sono arrivati senza inserimenti a mano. Le copie temporanee dei risultati dei set e del backup sono state cancellate dopo la chiusura. Il PDF scaricato dall'Admin è completo, con le 7 firme.
+   - **Cancellazione:** «Cancella le rose dell'Edizione» toglie rose, dati delle gare e PDF (bucket vuoto). Poi, in quest'ordine: partite («Cancella tutte le partite»), squadre, categoria, edizione. L'edizione non si cancella con categorie collegate, né la categoria con squadre. Dopo, nel DB non resta nulla dell'edizione finta.
+   - **Verifica di sicurezza** (dopo la cancellazione, `tablet1`): 74 ok, 64 negate, 26 vuote, 13 non verificabili, 10 "lette". È identica alla 5.10: le 10 voci "lette" sono sempre e solo i bucket pubblici (Story 11.6). I controlli di `referti-pdf` restano non verificabili perché il bucket è di nuovo vuoto.
+   - **Da sapere per la palestra:**
+     - Il token del tablet dura circa 1 ora e non si rinnova. Il tablet lo segnala con «Non collegato: i risultati si inviano dopo l'accesso»: basta rientrare, non si perde nulla.
+     - Sulla ROM userdebug la WebView espone il debug remoto via USB: tenere spento il debug USB.
+     - In deferred-work anche: il fix di `EmojiCompatInitializer` e `allowBackup` nell'APK.
 
 ## Riferimenti
 
