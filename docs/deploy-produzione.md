@@ -252,6 +252,12 @@ Fatto il 2026-11-15 (story 2.10 dell'initiative referto-elettronico). Riferiment
      - Il token del tablet dura circa 1 ora e non si rinnova. Il tablet lo segnala con «Non collegato: i risultati si inviano dopo l'accesso»: basta rientrare, non si perde nulla.
      - Sulla ROM userdebug la WebView espone il debug remoto via USB: tenere spento il debug USB.
      - In deferred-work anche: il fix di `EmojiCompatInitializer` e `allowBackup` nell'APK.
+10. **Rilascio dell'epic 6, nuova grafica e partita di allenamento** (story 6.7 e 6.8, 2026-12-29). APK di produzione dal codice di `referto-tornei` `cb2f55a`, copia in `C:\d\bmad-project\apk\referto-tornei-produzione-6.8.apk` (md5 `a84bcea7c35c7a9759a2b692722285f0`), stessa chiave della 5.12, compilato con il JDK 21. Nessuna modifica al portale e nessuna migrazione.
+    - **Tablet:** installato con `adb install -r` su tutti e due gli SM-T535, senza cancellare i dati: il tablet 2 passa dalla 5.12, il tablet 1 dalla 6.7 (la stessa grafica, senza allenamento). Dati locali identici prima e dopo.
+    - **Partita di allenamento:** dalla schermata di accesso, pulsante «Allenamento» in alto a destra. Non servono password né gare sul portale. Non invia e non salva nulla: se si chiude l'app, l'allenamento si perde. Il PDF ha la scritta «ALLENAMENTO».
+    - **Prova sul tablet 2:** partita breve intera (2-0), 7 firme, PDF aperto in Acrobat, nessuna chiamata di rete, dati del tablet invariati.
+    - **Avvio:** `EmojiCompatInitializer` non è più nell'APK. Con la 6.7 sul tablet 1, 9 avvii riusciti su 10; l'altro è un crash nativo del componente grafico (`Chrome_InProcGp`): basta riaprire l'app.
+    - **Da sapere:** al primo PDF aperto Acrobat mostra un avviso sulla condivisione dei dati con Adobe: deciderlo prima del torneo. Per fare pratica usare l'allenamento, non le gare vere: un referto di prova chiuso su una gara vera lascia sul portale il PDF e lo stato di chiusura.
 
 ## Riferimenti
 
