@@ -51,7 +51,8 @@ export function ModuloIscrizione({
       <section className={styles.esito} role="status">
         <h3>Richiesta ricevuta</h3>
         <p>
-          <strong>L&apos;iscrizione non è ancora confermata.</strong> L&apos;organizzazione controlla la
+          <strong>L&apos;iscrizione non è ancora confermata.</strong>{" "}
+          L&apos;organizzazione controlla la
           richiesta e ricontatta il referente.
         </p>
         <p>

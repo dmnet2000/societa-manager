@@ -479,3 +479,14 @@
   cursor: default;
   opacity: 0.6;
 }
+
+/* Epic 29: .campo ha una base di 150px pensata per le righe; qui i campi
+   sono in colonna e quella base lascerebbe spazi vuoti. */
+.formApertura > .campo {
+  flex: 0 0 auto;
+}
+
+/* Form annidato accanto al bottone "Rifiuta": stessa linea. */
+.formDecisione > .formDecisione {
+  margin-top: 0;
+}

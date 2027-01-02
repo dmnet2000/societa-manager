@@ -24,7 +24,7 @@ export function AperturaIscrizioniForm({
   }
 
   return (
-    <form action={formAction} onSubmit={alInvio} className={styles.form}>
+    <form action={formAction} onSubmit={alInvio} className={`${styles.form} ${styles.formApertura}`}>
       <input type="hidden" name="edizioneTorneoId" value={edizioneTorneoId} />
       <label className={styles.rigaSpunta}>
         <input
