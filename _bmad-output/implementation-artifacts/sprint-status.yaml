@@ -2399,12 +2399,13 @@ development_status:
   # scritte, nessuna implementazione. Assunzioni e decisioni aperte da
   # chiudere con l'utente. Ordine 29.1 -> 29.8, MVP = 29.1-29.5. Vedi
   # epics.md#Epic 29.
-  epic-29: backlog
-  29-1-apertura-iscrizioni-edizione: backlog
+  epic-29: in-progress
+  # Versione essenziale di 29.1, 29.3 e 29.5: spec-29-iscrizione-squadre-essenziale.md
+  29-1-apertura-iscrizioni-edizione: review
   29-2-configurazione-pasti-edizione: backlog
-  29-3-form-pubblico-iscrizione-squadre: backlog
+  29-3-form-pubblico-iscrizione-squadre: review
   29-4-prenotazione-pasti-form: backlog
-  29-5-gestione-richieste-iscrizione: backlog
+  29-5-gestione-richieste-iscrizione: review
   29-6-modifica-iscrizione-referente: backlog
   29-7-riepilogo-pasti-cucina: backlog
   29-8-riepilogo-economico-pagamenti: backlog

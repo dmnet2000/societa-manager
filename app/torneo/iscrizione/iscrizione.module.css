@@ -1,0 +1,201 @@
+/* Epic 29: stesso registro "Poster Sportivo" di ../torneo-pubblico.module.css,
+   controlli alti almeno 44px. */
+.main {
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+  background: #f2f5f7;
+}
+
+.titolo,
+.sottotitolo,
+.esito h3 {
+  font-family: "Arial Black", "Arial Narrow", Impact, sans-serif;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--color-text-primary);
+}
+
+.titolo {
+  font-size: 40px;
+}
+
+@media (max-width: 900px) {
+  .titolo {
+    font-size: 22px;
+  }
+}
+
+.sottotitolo {
+  margin-top: var(--space-4);
+  font-size: 18px;
+}
+
+.messaggio {
+  margin-top: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.testo {
+  margin-top: var(--space-4);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.modulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+.gruppo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: var(--radius-sm);
+  padding: var(--space-4);
+}
+
+.gruppo legend {
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 12.5px;
+  letter-spacing: 1px;
+  color: #0072a3;
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.campo input,
+.campo select,
+.campo textarea {
+  width: 100%;
+  min-height: 44px;
+  /* 16px: Safari su iPhone non ingrandisce la pagina. */
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.campo input:focus-visible,
+.campo select:focus-visible,
+.campo textarea:focus-visible,
+.spunta input:focus-visible,
+.bottone:focus-visible,
+.bottoneSecondario:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.aiuto {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+.spunta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+}
+
+.spunta input {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.bottone,
+.bottoneSecondario {
+  min-height: 44px;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-5);
+  text-transform: uppercase;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.bottone {
+  background: var(--color-button-bg);
+  color: var(--color-surface);
+  border: none;
+}
+
+.bottone:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.bottoneSecondario {
+  align-self: flex-start;
+  background: var(--color-surface);
+  color: var(--color-button-bg);
+  border: 1px solid var(--color-button-bg);
+}
+
+.errore {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.esito {
+  margin-top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-surface);
+  border: 2px solid var(--color-success);
+  border-radius: var(--radius-sm);
+  padding: var(--space-5);
+}
+
+.codice {
+  font-size: 20px;
+  letter-spacing: 2px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #0072a3;
+  font-weight: 700;
+}
+
+/* Campo esca per i programmi automatici: fuori schermo. */
+.esca {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.informativa {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

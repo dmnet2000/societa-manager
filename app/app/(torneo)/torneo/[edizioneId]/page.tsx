@@ -11,6 +11,9 @@ import { CancellaRoseEdizioneForm } from "../CancellaRoseEdizioneForm";
 import { NuovaCategoriaTorneoForm } from "../NuovaCategoriaTorneoForm";
 import { CategoriaTorneoRow } from "../CategoriaTorneoRow";
 import { VolantinoTorneoForm } from "./VolantinoTorneoForm";
+import { AperturaIscrizioniForm } from "./AperturaIscrizioniForm";
+import { contaRichiesteInAttesa } from "@/lib/iscrizioni-torneo";
+import { formattaDataOra, inOraItaliana, iscrizioniAperte } from "@/lib/iscrizioni-torneo-regole";
 import { NomiSettimaneTorneoForm } from "./NomiSettimaneTorneoForm";
 import { TabellaOrdinabile } from "@/app/TabellaOrdinabile";
 import styles from "../torneo.module.css";
@@ -70,6 +73,8 @@ export default async function EdizioneTorneoPage({
       return null;
     });
   const eAdmin = ruoli.includes("ADMIN");
+  const richiesteInAttesa = await contaRichiesteInAttesa(edizione.id);
+  const aperteAdesso = iscrizioniAperte(edizione, new Date());
 
   return (
     <main>
@@ -82,6 +87,35 @@ export default async function EdizioneTorneoPage({
         titolo={`${edizione.nome} ${edizione.anno}`}
         contenuto={contenutoPerRotta("/app/torneo", ruoli)}
       />
+
+      {/* Epic 29: apertura (solo ADMIN) e richieste di iscrizione. */}
+      <section className={styles.sezione}>
+        <h2>Iscrizioni delle squadre</h2>
+        <p className={styles.riepilogo}>
+          {aperteAdesso
+            ? "Le iscrizioni sono aperte: il modulo è su /torneo/iscrizione."
+            : "Le iscrizioni sono chiuse."}
+          {edizione.chiusuraIscrizioni &&
+            ` Chiusura impostata: ${formattaDataOra(edizione.chiusuraIscrizioni)}.`}
+        </p>
+        <p className={styles.riepilogo}>
+          <Link className={styles.link} href={`/app/torneo/${edizione.id}/iscrizioni`}>
+            Richieste di iscrizione ({richiesteInAttesa} in attesa) →
+          </Link>
+        </p>
+        {eAdmin && (
+          <AperturaIscrizioniForm
+            edizioneTorneoId={edizione.id}
+            iniziale={{
+              aperte: edizione.iscrizioniAperte,
+              chiusura: edizione.chiusuraIscrizioni ? inOraItaliana(edizione.chiusuraIscrizioni) : "",
+              testo: edizione.testoIscrizione ?? "",
+              email: edizione.emailIscrizioni ?? "",
+              privacy: edizione.informativaPrivacy ?? "",
+            }}
+          />
+        )}
+      </section>
 
       <section className={styles.sezione}>
         <h2>Volantino</h2>

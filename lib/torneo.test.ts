@@ -339,7 +339,7 @@ describe("cancellaEdizioneTorneo", () => {
     const result = await cancellaEdizioneTorneo("1");
 
     expect(edizioneDeleteManyMock).toHaveBeenCalledWith({
-      where: { id: "1", categorie: { none: {} }, slot: { none: {} } },
+      where: { id: "1", categorie: { none: {} }, slot: { none: {} }, iscrizioni: { none: {} } },
     });
     expect(result).toEqual({ count: 1 });
   });
@@ -417,6 +417,7 @@ describe("cancellaCategoriaTorneo", () => {
         edizioneTorneoId: "edizione-1",
         squadre: { none: {} },
         slotPrenotati: { none: {} },
+        squadreIscrizione: { none: {} },
       },
     });
     expect(result).toEqual({ count: 1 });

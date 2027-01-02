@@ -6,7 +6,7 @@
 // futura modifica sostanziale di questo file (vedi Dev Notes ->
 // "Versionamento cache" della story) - non e' ribattezzato
 // automaticamente da Next.js come /_next/static/*.
-const CACHE_NAME = "societa-manager-v1";
+const CACHE_NAME = "societa-manager-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
@@ -52,12 +52,14 @@ self.addEventListener("fetch", (event) => {
   // "connessione instabile" del titolo della story) - non solo
   // sull'assenza totale di rete. Risposta testuale minima come ultima
   // risorsa se anche offline.html non fosse in cache (es. install fallito
-  // in precedenza).
+  // in precedenza). Un redirect (es. pagina interna senza accesso ->
+  // /accedi) arriva come "opaqueredirect", con ok falso: va restituito
+  // com'e', sara' il browser a seguirlo.
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((rispostaRete) =>
-          rispostaRete.ok
+          rispostaRete.ok || rispostaRete.type === "opaqueredirect"
             ? rispostaRete
             : caches.match(OFFLINE_URL).then((r) => r || rispostaRete),
         )

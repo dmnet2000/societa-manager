@@ -49,8 +49,8 @@ export type EsitoAssegnazioneTablet = "creata" | "cambiata" | "invariata";
 
 // Assegna la gara al tablet `utenteId`, o la lascia senza tablet con null.
 // Ogni cambio fa crescere l'epoca di 1 nella stessa istruzione SQL
-// (updateMany con increment), senza transazioni interattive (non usate nel
-// progetto: Prisma via pooler su Workers). Stesso tablet, o "nessun tablet"
+// (updateMany con increment), senza bisogno di una transazione interattiva
+// (dove serve un blocco di riga c'e' lib/blocco-db.ts). Stesso tablet, o "nessun tablet"
 // su una gara gia' senza tablet: nessuna scrittura, epoca invariata. Una gara
 // chiusa dal referto (story 5.3) non cambia mai: la where esclude il marcatore.
 export async function assegnaTabletPartita(
