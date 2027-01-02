@@ -259,6 +259,12 @@ Fatto il 2026-11-15 (story 2.10 dell'initiative referto-elettronico). Riferiment
     - **Avvio:** `EmojiCompatInitializer` non è più nell'APK. Con la 6.7 sul tablet 1, 9 avvii riusciti su 10; l'altro è un crash nativo del componente grafico (`Chrome_InProcGp`): basta riaprire l'app.
     - **Da sapere:** al primo PDF aperto Acrobat mostra un avviso sulla condivisione dei dati con Adobe: deciderlo prima del torneo. Per fare pratica usare l'allenamento, non le gare vere: un referto di prova chiuso su una gara vera lascia sul portale il PDF e lo stato di chiusura.
 
+11. **Iscrizione delle squadre al Torneo** (epic 29, versione essenziale, 2027-01-02). Solo portale, nessun nuovo APK.
+    - **Prima del merge:** applicare in produzione la migrazione `20270102000000_add_iscrizioni_torneo` (solo aggiunte). Il merge su `main` pubblica il sito, che senza la migrazione darebbe errore nelle pagine del Torneo.
+    - **Per aprire:** Torneo → Edizione → «Iscrizioni delle squadre» → «Iscrizioni aperte», solo ADMIN. Una sola Edizione aperta alla volta. Il modulo è su `/torneo/iscrizione`.
+    - **Privacy:** prima di aprire, scrivere l'informativa (titolare, contatto, durata della conservazione). A torneo finito eliminare le richieste.
+    - **Consigliato:** su Cloudflare una regola di rate limiting sui POST verso `/torneo/iscrizione`.
+
 ## Riferimenti
 
 - Architettura completa: `_bmad-output/planning-artifacts/architecture/architecture-societa-manager-2026-07-13/ARCHITECTURE-SPINE.md` (AD-7 Cron, AD-11 Ruoli/Middleware, stack Cloudflare)

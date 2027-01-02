@@ -2,7 +2,7 @@
 title: 'Epic 29 essenziale: iscrizione delle squadre al Torneo'
 type: 'feature'
 created: '2027-01-02'
-status: 'in-progress'
+status: 'review'
 covers: ['29.1 (ridotta)', '29.3 (ridotta)', '29.5 (ridotta)']
 ---
 
@@ -65,3 +65,10 @@ Guida in-app aggiornata; stile di `/torneo` e touch target 44px; `{ error: { cod
 
 ## Hitl Log
 - 2027-01-02: decisioni prese da Claude in autonomia: conferma manuale, nessuna quota né pasti, niente email al referente, honeypot al posto di Turnstile, apertura solo ADMIN.
+
+## Esito delle prove (2027-01-02)
+- **Postgres di prova (Supabase), 8 prove su 8:** apertura e chiusura, una sola Edizione aperta, doppio invio contemporaneo, limite per email con 8 invii insieme, conferme contemporanee (niente doppioni, posti rispettati), rifiuto, eliminazione, rinuncia dopo 2 secondi se il blocco è occupato, tabelle negate ad anon.
+- **Browser, sito locale sul DB di prova:** modulo a 1280 e 390 px, dati conservati dopo un errore, categorie piene non selezionabili, schermate ADMIN e DIRIGENTE con un accesso finto presente solo nella copia locale e poi tolto.
+- **Anteprima Cloudflare:** modulo completo da computer e telefono; 4 invii identici insieme = una richiesta con lo stesso codice (M3 verificato per l'invio); service worker attivo e redirect ad `/accedi` corretto.
+- **Non provato su Cloudflare:** apertura, conferma e rifiuto (serve un accesso Admin). Usano la stessa transazione dell'invio. Non provato: l'arrivo dell'email di avviso.
+- Ritocchi dopo la prova: spazio mancante nella conferma, spazi vuoti nel modulo di apertura, allineamento di «Rifiuta».
