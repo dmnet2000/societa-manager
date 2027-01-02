@@ -120,7 +120,7 @@ export async function creaEdizioneTorneo(anno: number, nome: string) {
 // nessun indizio che servisse prima cancellare gli Slot da /app/torneo/[id]/slot.
 export async function cancellaEdizioneTorneo(id: string) {
   return prisma.edizioneTorneo.deleteMany({
-    where: { id, categorie: { none: {} }, slot: { none: {} } },
+    where: { id, categorie: { none: {} }, slot: { none: {} }, iscrizioni: { none: {} } },
   });
 }
 
@@ -135,12 +135,21 @@ export async function elencaCategorieTorneo(edizioneTorneoId: string) {
   });
 }
 
+// Epic 29: per dire perche' un'Edizione o una Categoria non si cancella.
+export async function contaIscrizioniEdizione(edizioneTorneoId: string) {
+  return prisma.iscrizioneTorneo.count({ where: { edizioneTorneoId } });
+}
+
+export async function contaSquadreRichiesteCategoria(categoriaTorneoId: string) {
+  return prisma.squadraIscrizioneTorneo.count({ where: { categoriaTorneoId } });
+}
+
 // Story 20.2: serve alla Server Action per disambiguare, su un
 // cancellaCategoriaTorneo con count 0, "Categoria non trovata" da
 // "bloccata da Squadre collegate" - stesso identico ruolo di
 // trovaEdizioneTorneoPerId per cancellaEdizioneTorneoAction sopra.
-export async function trovaCategoriaTorneoPerId(id: string) {
-  return prisma.categoriaTorneo.findUnique({ where: { id } });
+export async function trovaCategoriaTorneoPerId(id: string, db: Prisma.TransactionClient = prisma) {
+  return db.categoriaTorneo.findUnique({ where: { id } });
 }
 
 export async function creaCategoriaTorneo(dati: {
@@ -183,7 +192,13 @@ export async function aggiornaCategoriaTorneo(
 // relazioni distinte possono bloccare la stessa deleteMany).
 export async function cancellaCategoriaTorneo(id: string, edizioneTorneoId: string) {
   return prisma.categoriaTorneo.deleteMany({
-    where: { id, edizioneTorneoId, squadre: { none: {} }, slotPrenotati: { none: {} } },
+    where: {
+      id,
+      edizioneTorneoId,
+      squadre: { none: {} },
+      slotPrenotati: { none: {} },
+      squadreIscrizione: { none: {} },
+    },
   });
 }
 
@@ -193,8 +208,11 @@ export async function cancellaCategoriaTorneo(id: string, edizioneTorneoId: stri
 // (nome vuoto, girone A|B, numero massimo squadre): vive nella Server
 // Action (app/app/(torneo)/torneo/actions.ts), stessa separazione dei
 // livelli.
-export async function elencaSquadreTorneo(categoriaTorneoId: string) {
-  return prisma.squadraTorneo.findMany({
+export async function elencaSquadreTorneo(
+  categoriaTorneoId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  return db.squadraTorneo.findMany({
     where: { categoriaTorneoId },
     orderBy: [{ girone: "asc" }, { nome: "asc" }],
   });
@@ -204,8 +222,11 @@ export async function elencaSquadreTorneo(categoriaTorneoId: string) {
 // conteggio con categoria.numeroMassimoSquadre (spec-20-2 Design Notes: "il
 // vero cancello e' nella Server Action", non un vincolo DB CHECK che
 // richiederebbe una subquery non banale in Postgres).
-export async function contaSquadreTorneo(categoriaTorneoId: string) {
-  return prisma.squadraTorneo.count({ where: { categoriaTorneoId } });
+export async function contaSquadreTorneo(
+  categoriaTorneoId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  return db.squadraTorneo.count({ where: { categoriaTorneoId } });
 }
 
 // Story 3.13: id di tutte le Squadre dell'Edizione, per contare le rose con
@@ -218,14 +239,17 @@ export async function elencaIdSquadreEdizioneTorneo(edizioneTorneoId: string): P
   return squadre.map((s) => s.id);
 }
 
-export async function creaSquadraTorneo(dati: {
-  nome: string;
-  girone: GironeTorneo;
-  referente: string | null;
-  contatto: string | null;
-  categoriaTorneoId: string;
-}) {
-  return prisma.squadraTorneo.create({ data: dati });
+export async function creaSquadraTorneo(
+  dati: {
+    nome: string;
+    girone: GironeTorneo;
+    referente: string | null;
+    contatto: string | null;
+    categoriaTorneoId: string;
+  },
+  db: Prisma.TransactionClient = prisma
+) {
+  return db.squadraTorneo.create({ data: dati });
 }
 
 // Update/delete scoped su id + categoriaTorneoId insieme (stesso pattern
@@ -303,8 +327,11 @@ export async function elencaPartiteTorneo(categoriaTorneoId: string) {
 // Boundaries: "generato una sola volta per Categoria") - un conteggio > 0
 // blocca la rigenerazione, che perderebbe i risultati eventualmente gia'
 // inseriti.
-export async function contaPartiteTorneo(categoriaTorneoId: string) {
-  return prisma.partitaTorneo.count({ where: { categoriaTorneoId } });
+export async function contaPartiteTorneo(
+  categoriaTorneoId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  return db.partitaTorneo.count({ where: { categoriaTorneoId } });
 }
 
 // Story 20.11 (Epic 20, Torneo Memorial): prossimo numero di gara
@@ -318,8 +345,11 @@ export async function contaPartiteTorneo(categoriaTorneoId: string) {
 // vero cancello contro una collisione tra due generazioni concorrenti (questo
 // e' un check-then-act non atomico) e' il vincolo @@unique([edizioneTorneoId,
 // numero]) a livello DB (prisma/schema.prisma), non questa funzione.
-export async function prossimoNumeroPartitaTorneo(edizioneTorneoId: string): Promise<number> {
-  const ultima = await prisma.partitaTorneo.findFirst({
+export async function prossimoNumeroPartitaTorneo(
+  edizioneTorneoId: string,
+  db: Prisma.TransactionClient = prisma
+): Promise<number> {
+  const ultima = await db.partitaTorneo.findFirst({
     where: { edizioneTorneoId },
     orderBy: { numero: "desc" },
     select: { numero: true },
@@ -370,9 +400,10 @@ export async function creaPartiteTorneo(
     numero: number;
     fase?: FaseTorneo;
     tabellone?: TabelloneTorneo;
-  }[]
+  }[],
+  db: Prisma.TransactionClient = prisma
 ) {
-  return prisma.partitaTorneo.createMany({ data: righe });
+  return db.partitaTorneo.createMany({ data: righe });
 }
 
 // Story 20.4: riaggiunta (rimossa come codice morto in Story 20.3) - ora

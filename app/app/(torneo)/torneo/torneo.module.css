@@ -377,3 +377,105 @@
   font-weight: 600;
   color: var(--color-text-secondary);
 }
+
+/* Epic 29: iscrizioni (apertura e richieste). Controlli alti almeno 44px. */
+.rigaSpunta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.rigaSpunta input {
+  width: 22px;
+  height: 22px;
+}
+
+.form textarea {
+  font: inherit;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+}
+
+.filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.filtro {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-button-bg);
+  font-weight: 700;
+}
+
+.filtro[aria-current="page"] {
+  background: var(--color-button-bg);
+  color: var(--color-surface);
+}
+
+.richiesta {
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  white-space: pre-line;
+}
+
+.squadreRichiesta {
+  list-style: none;
+  padding: 0;
+}
+
+.squadreRichiesta li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.formDecisione {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.selectDecisione,
+.bottoneDecisione {
+  min-height: 44px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-4);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 13px;
+}
+
+.bottoneDecisione {
+  color: var(--color-button-bg);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.selectDecisione:focus-visible,
+.bottoneDecisione:focus-visible,
+.filtro:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.bottoneDecisione:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

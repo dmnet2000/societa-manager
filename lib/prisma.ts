@@ -55,3 +55,10 @@ export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
     return Reflect.get(getPrismaClient(), prop, receiver);
   },
 });
+
+// Epic 29: per le transazioni interattive ($transaction con funzione) serve un
+// client concreto: attraverso il Proxy sopra, fuori dal render (Server Action)
+// ogni accesso interno potrebbe risolvere un client diverso.
+export function clientPrisma(): PrismaClient {
+  return getPrismaClient();
+}

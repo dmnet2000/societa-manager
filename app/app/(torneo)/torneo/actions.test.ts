@@ -5,6 +5,13 @@ import { afterEach } from "vitest";
 // lib/storage/validazione-immagine.ts, entrambe con "server-only" in testa -
 // stesso mock gia' stabilito in gruppi/actions.test.ts.
 vi.mock("server-only", () => ({}));
+// Epic 29: il blocco di riga ha i suoi test; qui la transazione e' "tx".
+const conBloccoCategoriaMock = vi.fn(async (_id: string, f: (db: string) => unknown) => f("tx"));
+vi.mock("@/lib/blocco-db", () => ({
+  conBloccoCategoria: conBloccoCategoriaMock,
+  bloccoNonOttenuto: (e: { code?: string } | null) => e?.code === "P2028",
+  MESSAGGIO_RIPROVA: "riprova tra poco",
+}));
 // Story 5.8: la pulizia di backup e risultati dei set ha i suoi test.
 vi.mock("@/lib/referto-in-corso", () => ({ pulisciRefertoInCorsoSenzaErrori: async () => true }));
 
@@ -25,6 +32,8 @@ const cancellaCategoriaTorneoMock = vi.fn();
 const trovaCategoriaTorneoPerIdMock = vi.fn();
 const elencaCategorieTorneoMock = vi.fn();
 const contaSquadreTorneoMock = vi.fn();
+const contaIscrizioniEdizioneMock = vi.fn();
+const contaSquadreRichiesteCategoriaMock = vi.fn();
 const creaSquadraTorneoMock = vi.fn();
 const aggiornaSquadraTorneoMock = vi.fn();
 const cancellaSquadraTorneoMock = vi.fn();
@@ -94,6 +103,8 @@ vi.mock("@/lib/torneo", () => ({
   trovaCategoriaTorneoPerId: trovaCategoriaTorneoPerIdMock,
   elencaCategorieTorneo: elencaCategorieTorneoMock,
   contaSquadreTorneo: contaSquadreTorneoMock,
+  contaIscrizioniEdizione: contaIscrizioniEdizioneMock,
+  contaSquadreRichiesteCategoria: contaSquadreRichiesteCategoriaMock,
   creaSquadraTorneo: creaSquadraTorneoMock,
   aggiornaSquadraTorneo: aggiornaSquadraTorneoMock,
   cancellaSquadraTorneo: cancellaSquadraTorneoMock,
@@ -1614,7 +1625,10 @@ describe("creaSquadraTorneoAction", () => {
       referente: null,
       contatto: null,
       categoriaTorneoId: "categoria-1",
-    });
+    }, "tx");
+    // Epic 29: posti e calendario controllati sotto il blocco della Categoria.
+    expect(conBloccoCategoriaMock).toHaveBeenCalledWith("categoria-1", expect.any(Function));
+    expect(contaSquadreTorneoMock).toHaveBeenCalledWith("categoria-1", "tx");
     expect(revalidatePathMock).toHaveBeenCalledWith("/app/torneo/edizione-1/categoria-1");
   });
 
@@ -1995,7 +2009,8 @@ describe("generaCalendarioGironiAction", () => {
     // Story 20.11: ogni riga riceve edizioneTorneoId + un numero progressivo
     // consecutivo a partire dal prossimo numero disponibile dell'Edizione
     // (mockato a 1 di default, Edizione "vuota" - AC #1).
-    expect(prossimoNumeroPartitaTorneoMock).toHaveBeenCalledWith("edizione-1");
+    expect(prossimoNumeroPartitaTorneoMock).toHaveBeenCalledWith("edizione-1", "tx");
+    expect(conBloccoCategoriaMock).toHaveBeenCalledWith("categoria-1", expect.any(Function));
     expect(creaPartiteTorneoMock).toHaveBeenCalledWith([
       {
         categoriaTorneoId: "categoria-1",
@@ -2025,7 +2040,7 @@ describe("generaCalendarioGironiAction", () => {
         edizioneTorneoId: "edizione-1",
         numero: 4,
       },
-    ]);
+    ], "tx");
     expect(revalidatePathMock).toHaveBeenCalledWith(
       "/app/torneo/edizione-1/categoria-1/risultati"
     );
@@ -2066,7 +2081,7 @@ describe("generaCalendarioGironiAction", () => {
         edizioneTorneoId: "edizione-1",
         numero: 8,
       },
-    ]);
+    ], "tx");
   });
 
   // spec-20-11 Boundaries "Never" + AC #7: una collisione sul vincolo

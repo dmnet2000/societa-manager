@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { requireRuolo } from "@/lib/auth/require-ruolo";
 import { createClient } from "@/lib/supabase/server";
 import { salvaRosaSquadra } from "@/lib/rose-gara";
+import { MESSAGGIO_RIPROVA, bloccoNonOttenuto, conBloccoCategoria } from "@/lib/blocco-db";
 import { pulisciRefertoInCorsoSenzaErrori } from "@/lib/referto-in-corso";
 import { rivalidaPagineRisultato } from "@/lib/rivalida-risultato-partita";
 import { leggiModuloRosa, type InseritiRosa } from "@/lib/rose-modulo";
@@ -29,6 +30,8 @@ import {
   cancellaCategoriaTorneo,
   trovaCategoriaTorneoPerId,
   contaSquadreTorneo,
+  contaIscrizioniEdizione,
+  contaSquadreRichiesteCategoria,
   creaSquadraTorneo,
   aggiornaSquadraTorneo,
   cancellaSquadraTorneo,
@@ -226,6 +229,15 @@ export async function cancellaEdizioneTorneoAction(
           error: {
             code: "VALIDATION",
             message: "Impossibile cancellare: questa Edizione ha ancora Categorie collegate.",
+          },
+        };
+      }
+      if ((await contaIscrizioniEdizione(id)) > 0) {
+        return {
+          error: {
+            code: "VALIDATION",
+            message:
+              "Impossibile cancellare: questa Edizione ha richieste di iscrizione - un Admin deve prima eliminarle dalla pagina Richieste di iscrizione.",
           },
         };
       }
@@ -636,6 +648,15 @@ export async function cancellaCategoriaTorneoAction(
             error: {
               code: "VALIDATION",
               message: "Impossibile cancellare: questa Categoria ha ancora Squadre collegate.",
+            },
+          };
+        }
+        if ((await contaSquadreRichiesteCategoria(id)) > 0) {
+          return {
+            error: {
+              code: "VALIDATION",
+              message:
+                "Impossibile cancellare: questa Categoria compare in richieste di iscrizione - un Admin deve prima eliminarle dalla pagina Richieste di iscrizione.",
             },
           };
         }
@@ -1172,57 +1193,60 @@ export async function creaSquadraTorneoAction(
   // Ora l'intera azione (lettura + guardia + scrittura) e' in un solo
   // try/catch.
   try {
-    // Mirror del controllo "Edizione non trovata" di creaCategoriaTorneoAction
-    // sopra: un categoriaTorneoId non piu' esistente (Categoria cancellata
-    // in un'altra scheda, link obsoleto) violerebbe altrimenti solo il
-    // vincolo FK a livello di database - un errore esplicito e specifico e'
-    // piu' corretto. La stessa lettura fornisce anche numeroMassimoSquadre
-    // per il controllo del limite sotto.
-    const categoria = await trovaCategoriaTorneoPerId(categoriaTorneoId);
-    if (!categoria) {
-      return { error: { code: "VALIDATION", message: "Categoria non trovata." } };
-    }
+    // Epic 29: stesso blocco sulla Categoria della conferma delle iscrizioni,
+    // cosi' posti e calendario non si superano con azioni contemporanee.
+    const esito = await conBloccoCategoria<
+      { error: { code: string; message: string } } | { edizioneTorneoId: string }
+    >(categoriaTorneoId, async (db) => {
+      // Mirror del controllo "Edizione non trovata" di creaCategoriaTorneoAction
+      // sopra: un categoriaTorneoId non piu' esistente (Categoria cancellata
+      // in un'altra scheda, link obsoleto) violerebbe altrimenti solo il
+      // vincolo FK a livello di database - un errore esplicito e specifico e'
+      // piu' corretto. La stessa lettura fornisce anche numeroMassimoSquadre
+      // per il controllo del limite sotto.
+      const categoria = await trovaCategoriaTorneoPerId(categoriaTorneoId, db);
+      if (!categoria) {
+        return { error: { code: "VALIDATION", message: "Categoria non trovata." } };
+      }
 
-    // spec-20-2 Design Notes: il vero cancello e' qui (confronto
-    // applicativo), non un vincolo DB CHECK - richiederebbe una subquery non
-    // banale in Postgres. Nota di rischio (Blind Hunter + Edge Case Hunter,
-    // indipendentemente, review Story 20.2): due iscrizioni concorrenti
-    // sull'ultimo posto libero potrebbero entrambe superare questo controllo
-    // prima che l'insert di una delle due si concluda (check-then-act, non
-    // atomico) - rischio ritenuto accettabile per un pannello di gestione
-    // interno a bassa concorrenza (poche persone, non una vendita
-    // pubblica), loggato in deferred-work.md per un eventuale irrobustimento
-    // futuro (transazione serializable o vincolo a livello DB).
-    const numeroSquadreAttuali = await contaSquadreTorneo(categoriaTorneoId);
-    if (numeroSquadreAttuali >= categoria.numeroMassimoSquadre) {
-      return {
-        error: {
-          code: "VALIDATION",
-          message: `Numero massimo di squadre raggiunto (${categoria.numeroMassimoSquadre}).`,
-        },
-      };
-    }
+      // spec-20-2 Design Notes: il vero cancello e' qui (confronto
+      // applicativo), non un vincolo DB CHECK; il blocco sopra lo rende atomico.
+      const numeroSquadreAttuali = await contaSquadreTorneo(categoriaTorneoId, db);
+      if (numeroSquadreAttuali >= categoria.numeroMassimoSquadre) {
+        return {
+          error: {
+            code: "VALIDATION",
+            message: `Numero massimo di squadre raggiunto (${categoria.numeroMassimoSquadre}).`,
+          },
+        };
+      }
 
-    // Review fix (Blind Hunter + Edge Case Hunter, indipendentemente, Story
-    // 20.3): il calendario di girone (generaCalendarioGironiAction) e'
-    // generato una sola volta a partire dalle Squadre esistenti in quel
-    // momento - una nuova Squadra iscritta dopo non giocherebbe mai contro
-    // le altre del suo girone, senza alcun avviso.
-    const numeroPartiteEsistenti = await contaPartiteTorneo(categoriaTorneoId);
-    if (numeroPartiteEsistenti > 0) {
-      return {
-        error: {
-          code: "VALIDATION",
-          message:
-            "Non puoi iscrivere una nuova Squadra: il calendario è già stato generato per questa Categoria.",
-        },
-      };
-    }
+      // Review fix (Blind Hunter + Edge Case Hunter, indipendentemente, Story
+      // 20.3): il calendario di girone (generaCalendarioGironiAction) e'
+      // generato una sola volta a partire dalle Squadre esistenti in quel
+      // momento - una nuova Squadra iscritta dopo non giocherebbe mai contro
+      // le altre del suo girone, senza alcun avviso.
+      const numeroPartiteEsistenti = await contaPartiteTorneo(categoriaTorneoId, db);
+      if (numeroPartiteEsistenti > 0) {
+        return {
+          error: {
+            code: "VALIDATION",
+            message:
+              "Non puoi iscrivere una nuova Squadra: il calendario è già stato generato per questa Categoria.",
+          },
+        };
+      }
 
-    await creaSquadraTorneo({ nome, girone, referente, contatto, categoriaTorneoId });
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}`);
+      await creaSquadraTorneo({ nome, girone, referente, contatto, categoriaTorneoId }, db);
+      return { edizioneTorneoId: categoria.edizioneTorneoId };
+    });
+    if ("error" in esito) return esito;
+    revalidatePath(`/app/torneo/${esito.edizioneTorneoId}/${categoriaTorneoId}`);
   } catch (err) {
     console.error(err);
+    if (bloccoNonOttenuto(err)) {
+      return { error: { code: "OCCUPATO", message: MESSAGGIO_RIPROVA } };
+    }
     return {
       error: { code: "INTERNAL", message: "Impossibile iscrivere la Squadra. Riprova." },
     };
@@ -1400,56 +1424,60 @@ export async function generaCalendarioGironiAction(
   }
 
   try {
-    const categoria = await trovaCategoriaTorneoPerId(categoriaTorneoId);
-    if (!categoria) {
-      return { error: { code: "VALIDATION", message: "Categoria non trovata." } };
-    }
+    // Epic 29: nessuna squadra si aggiunge mentre si genera il calendario.
+    const esito = await conBloccoCategoria<
+      { error: { code: string; message: string } } | { edizioneTorneoId: string }
+    >(categoriaTorneoId, async (db) => {
+      const categoria = await trovaCategoriaTorneoPerId(categoriaTorneoId, db);
+      if (!categoria) {
+        return { error: { code: "VALIDATION", message: "Categoria non trovata." } };
+      }
 
-    // Idempotenza: rigenerare il calendario dopo l'inserimento di
-    // risultati li farebbe perdere (spec-20-3 Design Notes) - bloccata
-    // esplicitamente qui. Check-then-act non atomico (stesso rischio
-    // accettato, stessa nota gia' presente in creaSquadraTorneoAction sopra
-    // per il limite di Squadre: pannello interno a bassa concorrenza).
-    const numeroPartiteEsistenti = await contaPartiteTorneo(categoriaTorneoId);
-    if (numeroPartiteEsistenti > 0) {
-      return {
-        error: {
-          code: "VALIDATION",
-          message: "Il calendario è già stato generato per questa Categoria.",
-        },
-      };
-    }
+      // Idempotenza: rigenerare il calendario dopo l'inserimento di
+      // risultati li farebbe perdere (spec-20-3 Design Notes) - bloccata
+      // esplicitamente qui.
+      const numeroPartiteEsistenti = await contaPartiteTorneo(categoriaTorneoId, db);
+      if (numeroPartiteEsistenti > 0) {
+        return {
+          error: {
+            code: "VALIDATION",
+            message: "Il calendario è già stato generato per questa Categoria.",
+          },
+        };
+      }
 
-    const squadre = await elencaSquadreTorneo(categoriaTorneoId);
-    const squadreGironeA = squadre.filter((s) => s.girone === "GIRONE_A");
-    const squadreGironeB = squadre.filter((s) => s.girone === "GIRONE_B");
+      const squadre = await elencaSquadreTorneo(categoriaTorneoId, db);
+      const squadreGironeA = squadre.filter((s) => s.girone === "GIRONE_A");
+      const squadreGironeB = squadre.filter((s) => s.girone === "GIRONE_B");
 
-    if (squadreGironeA.length < 2 || squadreGironeB.length < 2) {
-      return {
-        error: {
-          code: "VALIDATION",
-          message: "Servono almeno 2 Squadre in ciascun girone per generare il calendario.",
-        },
-      };
-    }
+      if (squadreGironeA.length < 2 || squadreGironeB.length < 2) {
+        return {
+          error: {
+            code: "VALIDATION",
+            message: "Servono almeno 2 Squadre in ciascun girone per generare il calendario.",
+          },
+        };
+      }
 
-    const coppie = [
-      ...generaCoppieGirone(squadreGironeA, categoriaTorneoId),
-      ...generaCoppieGirone(squadreGironeB, categoriaTorneoId),
-    ];
-    // Story 20.11: numero di gara progressivo per l'intera Edizione - una
-    // sola lettura del massimo attuale (prossimoNumeroPartitaTorneo), poi N
-    // numeri consecutivi assegnati localmente prima dell'insert in blocco
-    // (spec-20-11 Boundaries "Always").
-    const prossimoNumero = await prossimoNumeroPartitaTorneo(categoria.edizioneTorneoId);
-    const righe = coppie.map((coppia, indice) => ({
-      ...coppia,
-      edizioneTorneoId: categoria.edizioneTorneoId,
-      numero: prossimoNumero + indice,
-    }));
-    await creaPartiteTorneo(righe);
-
-    revalidatePath(`/app/torneo/${categoria.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
+      const coppie = [
+        ...generaCoppieGirone(squadreGironeA, categoriaTorneoId),
+        ...generaCoppieGirone(squadreGironeB, categoriaTorneoId),
+      ];
+      // Story 20.11: numero di gara progressivo per l'intera Edizione - una
+      // sola lettura del massimo attuale (prossimoNumeroPartitaTorneo), poi N
+      // numeri consecutivi assegnati localmente prima dell'insert in blocco
+      // (spec-20-11 Boundaries "Always").
+      const prossimoNumero = await prossimoNumeroPartitaTorneo(categoria.edizioneTorneoId, db);
+      const righe = coppie.map((coppia, indice) => ({
+        ...coppia,
+        edizioneTorneoId: categoria.edizioneTorneoId,
+        numero: prossimoNumero + indice,
+      }));
+      await creaPartiteTorneo(righe, db);
+      return { edizioneTorneoId: categoria.edizioneTorneoId };
+    });
+    if ("error" in esito) return esito;
+    revalidatePath(`/app/torneo/${esito.edizioneTorneoId}/${categoriaTorneoId}/risultati`);
   } catch (err) {
     // Story 20.11: una collisione sul NUOVO vincolo (edizioneTorneoId,
     // numero) non e' mai idempotenza (a differenza del vincolo preesistente
@@ -1482,6 +1510,9 @@ export async function generaCalendarioGironiAction(
       };
     }
     console.error(err);
+    if (bloccoNonOttenuto(err)) {
+      return { error: { code: "OCCUPATO", message: MESSAGGIO_RIPROVA } };
+    }
     return {
       error: { code: "INTERNAL", message: "Impossibile generare il calendario. Riprova." },
     };

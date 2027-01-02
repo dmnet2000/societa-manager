@@ -8,6 +8,8 @@ import {
   trovaSlotPrenotatoInMemoria,
   categoriaTorneoVisibileSuPubblico,
 } from "@/lib/torneo";
+import { trovaEdizioneAperta } from "@/lib/iscrizioni-torneo";
+import Link from "next/link";
 import { leggiInfoVolantinoTorneo, urlPubblicoVolantinoTorneo } from "@/lib/storage/volantino-torneo";
 import { calcolaClassificaGirone } from "@/lib/classifica-girone-torneo";
 import { calcolaClassificaFinale } from "@/lib/classifica-finale-torneo";
@@ -122,7 +124,7 @@ export default async function TorneoPubblicoPage() {
   // valide) faceva collassare l'intera pagina anche se l'Edizione era gia'
   // stata trovata con successo. Ora degrada a "nessun volantino" (l'unico
   // uso di supabase in questa pagina), coerente con ogni altra lettura qui.
-  const [supabase, categorie] = await Promise.all([
+  const [supabase, categorie, edizioneAperta] = await Promise.all([
     createClient().catch((err) => {
       console.error(err);
       return null;
@@ -130,6 +132,11 @@ export default async function TorneoPubblicoPage() {
     elencaCategorieTorneo(edizione.id).catch((err) => {
       console.error(err);
       return [];
+    }),
+    // Epic 29: l'Edizione con le iscrizioni aperte, non per forza la corrente.
+    trovaEdizioneAperta(new Date()).catch((err) => {
+      console.error(err);
+      return null;
     }),
   ]);
 
@@ -224,6 +231,14 @@ export default async function TorneoPubblicoPage() {
           {edizione.nome} {edizione.anno}
         </h1>
 
+        {edizioneAperta && (
+          <p>
+            <Link className={styles.linkIscrizione} href="/torneo/iscrizione">
+              Iscrivi la tua squadra
+            </Link>
+          </p>
+        )}
+
         {/* Nessun placeholder se il volantino non e' presente (mirror
             /squadre "messaggio esplicito invece di area vuota", qui pero'
             la sezione stessa sparisce - il volantino e' un contenuto
@@ -304,7 +319,25 @@ export default async function TorneoPubblicoPage() {
             // (Story 20.17) - un incontro senza Slot finisce sempre in
             // fondo, la colonna "Gara" della tabella non e' quindi
             // necessariamente crescente dall'alto in basso.
-            const partiteTabellaCompleta = ordinaPartitePerSlot(partite);
+            // Epic 29: al componente client passano solo i campi mostrati -
+            // le squadre intere porterebbero referente e contatto (email e
+            // telefono) nei dati inviati al browser di chiunque.
+            const partiteTabellaCompleta = ordinaPartitePerSlot(partite).map((p) => ({
+              id: p.id,
+              numero: p.numero,
+              fase: p.fase,
+              tabellone: p.tabellone,
+              squadraCasa: { nome: p.squadraCasa.nome, girone: p.squadraCasa.girone },
+              squadraOspite: { nome: p.squadraOspite.nome },
+              set1Casa: p.set1Casa,
+              set1Ospite: p.set1Ospite,
+              set2Casa: p.set2Casa,
+              set2Ospite: p.set2Ospite,
+              set3Casa: p.set3Casa,
+              set3Ospite: p.set3Ospite,
+              slotTorneo: p.slotTorneo,
+              refertista: p.refertista,
+            }));
 
             return (
               <section
